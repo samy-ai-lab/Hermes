@@ -5,8 +5,7 @@
 -- 1. Réglages de l'appli (super admin)
 -- ============================================================
 create table public.app_settings (
-  id boolean primary key default true check (id),
-  super_admin_email text not null
+  super_admin_email text primary key
 );
 
 -- ============================================================

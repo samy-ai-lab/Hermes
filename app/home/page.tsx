@@ -1,10 +1,14 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { Bell } from "@/components/bell";
+import { PushSetup } from "@/components/push-setup";
 
 const ROLE_LABEL: Record<string, string> = {
   president: "Président·e",
   bureau: "Bureau",
   membre: "Membre",
+  super: "Super admin",
 };
 
 async function signOut() {
@@ -37,6 +41,12 @@ export default async function Home() {
 
   type Row = { role: string; organizations: { id: string; name: string; color: string } | null };
   const orgs = ((memberships ?? []) as unknown as Row[]).filter((m) => m.organizations);
+  if (profile.is_super_admin) {
+    const { data: all } = await supabase.from("organizations").select("id, name, color").order("created_at");
+    for (const o of all ?? []) {
+      if (!orgs.some((m) => m.organizations?.id === o.id)) orgs.push({ role: "super", organizations: o });
+    }
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col gap-6 px-5 pb-10 pt-[max(env(safe-area-inset-top),1.5rem)]">
@@ -54,16 +64,24 @@ export default async function Home() {
             <p className="font-semibold">{profile.full_name}</p>
           </div>
         </div>
-        <form action={signOut}>
-          <button className="text-sm text-slate-500">Déconnexion</button>
-        </form>
+        <div className="flex items-center gap-1">
+          <Bell />
+          <form action={signOut}>
+            <button className="text-sm text-slate-500">Déconnexion</button>
+          </form>
+        </div>
       </header>
 
+      <PushSetup />
+
       {profile.is_super_admin && (
-        <div className="rounded-2xl bg-indigo-600 p-4 text-white shadow">
-          <p className="font-semibold">Super admin</p>
-          <p className="text-sm text-indigo-100">La gestion des assos et des présidents arrive à la phase 2.</p>
-        </div>
+        <Link href="/admin" className="flex items-center justify-between rounded-2xl bg-indigo-600 p-4 text-white shadow active:scale-[0.99]">
+          <div>
+            <p className="font-semibold">Super admin</p>
+            <p className="text-sm text-indigo-100">Créer les assos et nommer les présidents</p>
+          </div>
+          <span className="text-xl">→</span>
+        </Link>
       )}
 
       <section className="flex flex-col gap-3">
@@ -76,13 +94,14 @@ export default async function Home() {
           </div>
         ) : (
           orgs.map((m) => (
-            <div key={m.organizations!.id} className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-900">
+            <Link href={`/org/${m.organizations!.id}`} key={m.organizations!.id} className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm active:scale-[0.99] dark:bg-slate-900">
               <span className="h-10 w-10 rounded-xl" style={{ background: m.organizations!.color }} />
               <div className="flex-1">
                 <p className="font-semibold">{m.organizations!.name}</p>
                 <p className="text-sm text-slate-500">{ROLE_LABEL[m.role] ?? m.role}</p>
               </div>
-            </div>
+              <span className="text-slate-400">→</span>
+            </Link>
           ))
         )}
       </section>
