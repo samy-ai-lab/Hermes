@@ -5,27 +5,34 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useOrg } from "@/lib/org-context";
-import { PRIORITY_LABEL, formatDateTime, isOpen, personName } from "@/lib/format";
-import { AssignModal, MissionCard, NewMissionModal } from "@/components/missions";
-import { Avatar, Button, DueBadge, Empty, ErrorBox, StatusBadge, cardClass, inputClass } from "@/components/ui";
+import { useToast } from "@/components/providers";
+import { Route } from "@/components/route";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { AiSplitSheet, AssignSheet, EditMissionSheet, NewMissionSheet } from "@/components/missions";
+import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, StatusChip, cn, inputClass } from "@/components/ui";
+import { PRIORITY_LABEL, dueText, formatDateTime, isOpen, isReadyToClose, longDay, personName, shortDay } from "@/lib/format";
 
 export default function MissionDetail() {
   const { mid } = useParams<{ mid: string }>();
   const o = useOrg();
   const router = useRouter();
+  const toast = useToast();
   const supabase = useMemo(() => createClient(), []);
   const [subs, setSubs] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   const [comment, setComment] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [reviewComment, setReviewComment] = useState("");
   const [assigning, setAssigning] = useState<any>(null);
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [splitting, setSplitting] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [confirm, setConfirm] = useState<null | "close" | "delete">(null);
 
-  const mission = o.missions.find((m) => m.id === mid);
+  const mission = o.missionById[mid];
 
   const loadHistory = useCallback(async () => {
     const { data: s } = await supabase
@@ -51,12 +58,11 @@ export default function MissionDetail() {
 
   if (!mission) {
     return (
-      <Empty>
-        Mission introuvable ou accès refusé.{" "}
-        <Link href={`/org/${o.org.id}`} className="text-indigo-600">
-          Retour
-        </Link>
-      </Empty>
+      <PageBody className="pt-6">
+        <Empty action={<Link href={`/org/${o.org.id}/missions`} className="font-bold underline">Revenir aux missions</Link>}>
+          Cette mission est introuvable, ou tu n'y as pas accès.
+        </Empty>
+      </PageBody>
     );
   }
 
@@ -66,21 +72,25 @@ export default function MissionDetail() {
   const canManage = o.canManage(mission);
   const isRoot = !mission.parent_id;
   const isPoleRoot = isRoot && mission.target_type === "pole";
-  const children = o.missions.filter((m) => m.parent_id === mission.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const parent = mission.parent_id ? o.missions.find((m) => m.id === mission.parent_id) : null;
+  const children = o.childrenOf(mission.id);
+  const parent = mission.parent_id ? o.missionById[mission.parent_id] : null;
   const pole = o.poles.find((p) => p.id === mission.pole_id);
   const creator = o.profileById[mission.created_by];
-  const validator = mission.validated_by ? o.profileById[mission.validated_by] : null;
-  const canReview =
-    mission.status === "rendu" &&
-    (o.isStaff ||
-      (!isRoot && !!mission.pole_id && o.respoPoles.includes(mission.pole_id)) ||
-      (isRoot && mission.created_by === meId));
-  const allChildrenDone = children.length > 0 && children.every((c) => !isOpen(c.status));
-  const canClose = isPoleRoot && canManage && isOpen(mission.status) && allChildrenDone;
+  const canReview = o.canReview(mission);
+  const ready = isReadyToClose(mission, children);
   const showWork = amAssignee && !isPoleRoot && ["a_faire", "en_cours", "a_revoir"].includes(mission.status);
+  const lastCorrection = mission.status === "a_revoir" ? reviews.find((r) => r.decision === "a_revoir") : null;
+  const from = o.assignedAt(mission.id, amAssignee ? meId : undefined);
+  const canReassign = canManage && isOpen(mission.status) && mission.status !== "rendu" && (o.isStaff || !isRoot);
+  const validatedCount = children.filter((c) => c.status === "valide").length;
 
-  async function rpc(fn: string, args: Record<string, any>) {
+  const confiedTo = isPoleRoot ? `au pôle ${pole?.name ?? ""}` : people.length ? `à ${people.map(personName).join(", ")}` : "";
+  const sentence = [
+    `Confiée ${confiedTo}${creator ? ` par ${personName(creator)}` : ""} le ${longDay(mission.created_at)}.`,
+    mission.due_at ? `À rendre le ${longDay(mission.due_at)}, ${dueText(mission).toLowerCase()}.` : "Sans échéance.",
+  ].join(" ");
+
+  async function rpc(fn: string, args: Record<string, any>, ok?: string) {
     setBusy(true);
     setError(null);
     const { error } = await supabase.rpc(fn, args);
@@ -91,6 +101,7 @@ export default function MissionDetail() {
     }
     await o.reload();
     await loadHistory();
+    if (ok) toast(ok);
     return true;
   }
 
@@ -107,18 +118,18 @@ export default function MissionDetail() {
     if (file) {
       if (file.size > 20 * 1024 * 1024) {
         setBusy(false);
-        return setError("Fichier trop lourd (20 Mo maximum). Mets-le sur le Drive et colle le lien.");
+        return setError("Fichier trop lourd : 20 Mo au maximum. Dépose-le dans le dossier et colle le lien.");
       }
       const safe = file.name.normalize("NFD").replace(/[^\w.\-]+/g, "_");
       path = `${mission.id}/${Date.now()}-${safe}`;
       const { error: upErr } = await supabase.storage.from("livrables").upload(path, file, { upsert: false });
       if (upErr) {
         setBusy(false);
-        return setError(`Envoi du fichier impossible : ${upErr.message}`);
+        return setError(`Le fichier n'a pas pu être envoyé : ${upErr.message}`);
       }
     }
     setBusy(false);
-    if (await rpc("submit_mission", { p_mission: mission.id, p_url: url || null, p_comment: comment || null, p_file_path: path })) {
+    if (await rpc("submit_mission", { p_mission: mission.id, p_url: url || null, p_comment: comment || null, p_file_path: path }, "Mission rendue")) {
       setUrl("");
       setComment("");
       setFile(null);
@@ -126,260 +137,347 @@ export default function MissionDetail() {
   }
 
   async function remove() {
-    if (!confirm("Supprimer cette mission et ses sous-missions ?")) return;
+    setBusy(true);
     const { error } = await supabase.from("missions").delete().eq("id", mission.id);
+    setBusy(false);
+    setConfirm(null);
     if (error) return setError(error.message);
     await o.reload();
+    toast("Mission supprimée");
     router.push(parent ? `/org/${o.org.id}/mission/${parent.id}` : `/org/${o.org.id}/missions`);
   }
 
+  const back = parent ? { href: `/org/${o.org.id}/mission/${parent.id}`, label: parent.title } : { href: `/org/${o.org.id}/missions`, label: "Missions" };
+  const manageButtons = canManage && isOpen(mission.status) && (
+    <div className="flex gap-2">
+      <Button variant="secondary" onClick={() => setEditing(true)}>
+        Modifier
+      </Button>
+      {canReassign && (
+        <Button variant="secondary" onClick={() => setAssigning(mission)}>
+          {people.length ? "Réattribuer" : "Confier"}
+        </Button>
+      )}
+    </div>
+  );
+
+  // ---------- Historique ----------
+  const history = [
+    ...subs.map((s) => ({ at: s.created_at, who: s.profiles, text: `a rendu ${mission.title}` })),
+    ...reviews.map((r) => ({
+      at: r.created_at,
+      who: r.profiles,
+      text: r.decision === "valide" ? "a validé le rendu" : "a demandé une correction",
+    })),
+    ...(isPoleRoot && mission.status === "valide" && mission.validated_at
+      ? [{ at: mission.validated_at, who: o.profileById[mission.validated_by], text: "a clôturé la mission" }]
+      : []),
+    { at: mission.created_at, who: creator, text: `a confié la mission ${confiedTo}`.trim() },
+  ].sort((a, b) => b.at.localeCompare(a.at));
+
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-5">
-      {parent && (
-        <Link href={`/org/${o.org.id}/mission/${parent.id}`} className="text-sm text-indigo-600 dark:text-indigo-400">
-          ↑ Mission parente : {parent.title}
-        </Link>
-      )}
-
-      {/* En-tête */}
-      <div className={`${cardClass} flex flex-col gap-4 p-5`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-xl font-bold leading-tight sm:text-2xl">
-            {mission.priority === "haute" && "🔥 "}
-            {mission.title}
-          </h1>
-          <StatusBadge status={mission.status} />
+    <>
+      <PageHeader title={mission.title} subtitle={<span className="hidden lg:inline">{sentence}</span>} back={back} action={<span className="lg:hidden"><StatusChip mission={mission} children={children} /></span>} />
+      <PageBody>
+        <div className="hidden items-center gap-3 lg:flex">
+          <StatusChip mission={mission} children={children} />
+          {mission.priority === "haute" && <span className="text-[14px] font-semibold text-late">Priorité haute</span>}
+          <div className="ml-auto">{manageButtons}</div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <DueBadge mission={mission} />
-          <span className="text-xs text-slate-500">Priorité {PRIORITY_LABEL[mission.priority]?.toLowerCase()}</span>
-          {pole && (
-            <span className="rounded-full px-2 py-0.5 text-xs font-medium text-white" style={{ background: pole.color }}>
-              Pôle {pole.name}
-            </span>
-          )}
-          {creator && <span className="text-xs text-slate-500">Créée par {personName(creator)}</span>}
-        </div>
+        <p className="text-[15px] text-muted lg:hidden">{sentence}</p>
+        <div className="lg:hidden">{manageButtons}</div>
+        <ErrorText error={error} />
 
-        {mission.context && (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Contexte</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm">{mission.context}</p>
-          </div>
-        )}
-        {mission.expected && (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Livrable attendu</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm">{mission.expected}</p>
-          </div>
-        )}
-        {mission.deliverable_url && (
-          <a
-            href={mission.deliverable_url}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2 rounded-xl bg-slate-100 p-3 text-sm font-medium text-indigo-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-indigo-300"
-          >
-            📁 Où déposer le résultat <span className="truncate text-xs font-normal text-slate-500">{mission.deliverable_url}</span>
-          </a>
-        )}
-
-        {/* Personnes assignées */}
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {isPoleRoot ? "Respos du pôle" : "Assigné à"}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {people.length === 0 && <span className="text-sm text-slate-400">Personne pour l'instant</span>}
-            {people.map((p) => (
-              <span key={p.id} className="flex items-center gap-2 rounded-full bg-slate-100 py-1 pl-1 pr-3 text-sm dark:bg-slate-800">
-                <Avatar person={p} size={24} />
-                {personName(p)}
-                {canManage && !isPoleRoot && isOpen(mission.status) && (
-                  <button
-                    onClick={() => rpc("unassign_mission", { p_mission: mission.id, p_user: p.id })}
-                    className="text-slate-400 hover:text-red-500"
-                    aria-label="Retirer"
-                  >
-                    ✕
-                  </button>
-                )}
-              </span>
-            ))}
-            {canManage && isOpen(mission.status) && (o.isStaff || !isRoot) && (
-              <button
-                onClick={() => setAssigning(mission)}
-                className="rounded-full border border-dashed border-slate-300 px-3 py-1 text-sm text-slate-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700"
-              >
-                + Attribuer
-              </button>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 lg:gap-4">
+            {lastCorrection && amAssignee && (
+              <Card className="flex flex-col gap-1.5 p-4">
+                <span className="text-[13px] font-semibold text-muted">
+                  Correction demandée par {personName(lastCorrection.profiles)}, {formatDateTime(lastCorrection.created_at).toLowerCase()}
+                </span>
+                <p className="text-[16px] font-medium leading-relaxed">« {lastCorrection.comment} »</p>
+              </Card>
             )}
-          </div>
-        </div>
 
-        {validator && mission.status === "valide" && (
-          <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-            ✅ Validée par {personName(validator)}
-            {mission.validated_at && ` le ${formatDateTime(mission.validated_at)}`}
-          </p>
-        )}
-      </div>
-
-      <ErrorBox error={error} />
-
-      {/* Travail de la personne assignée */}
-      {showWork && (
-        <div className={`${cardClass} flex flex-col gap-3 p-5`}>
-          <h2 className="font-semibold">Ton travail</h2>
-          {(mission.status === "a_faire" || mission.status === "a_revoir") && (
-            <Button variant="secondary" disabled={busy} onClick={() => rpc("start_mission", { p_mission: mission.id })}>
-              ▶ Je commence
-            </Button>
-          )}
-          <input className={inputClass} placeholder="Lien du livrable (Drive, Figma, Canva…)" value={url} onChange={(e) => setUrl(e.target.value)} />
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 text-sm text-slate-600 hover:border-indigo-400 dark:border-slate-700 dark:text-slate-300">
-            <span className="text-lg">📎</span>
-            <span className="flex-1 truncate">{file ? file.name : "…ou joindre un fichier (20 Mo max)"}</span>
-            {file && (
-              <button type="button" onClick={(e) => { e.preventDefault(); setFile(null); }} className="text-slate-400 hover:text-red-500">
-                ✕
-              </button>
-            )}
-            <input type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
-          <textarea className={inputClass} rows={2} placeholder="Un mot pour ton respo (facultatif)" value={comment} onChange={(e) => setComment(e.target.value)} />
-          <Button disabled={busy || (!url.trim() && !file)} onClick={submitWork}>
-            {busy ? "Envoi…" : "📤 Rendre la mission"}
-          </Button>
-        </div>
-      )}
-
-      {/* Validation */}
-      {canReview && (
-        <div className={`${cardClass} flex flex-col gap-3 border-amber-300 p-5 dark:border-amber-800`}>
-          <h2 className="font-semibold">Livrable à vérifier</h2>
-          {subs[0]?.url && (
-            <a href={subs[0].url} target="_blank" rel="noreferrer" className="break-all text-sm font-medium text-indigo-600 underline dark:text-indigo-400">
-              {subs[0].url}
-            </a>
-          )}
-          {subs[0]?.file_path && (
-            <button onClick={() => openFile(subs[0].file_path)} className="self-start text-sm font-medium text-indigo-600 underline dark:text-indigo-400">
-              📎 Ouvrir le fichier rendu
-            </button>
-          )}
-          {subs[0]?.comment && <p className="text-sm text-slate-600 dark:text-slate-300">« {subs[0].comment} »</p>}
-          <textarea className={inputClass} rows={2} placeholder="Commentaire (obligatoire si à revoir)" value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} />
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="secondary"
-              disabled={busy || !reviewComment.trim()}
-              onClick={async () => {
-                if (await rpc("review_mission", { p_mission: mission.id, p_decision: "a_revoir", p_comment: reviewComment })) setReviewComment("");
-              }}
-            >
-              🔁 À revoir
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={async () => {
-                if (await rpc("review_mission", { p_mission: mission.id, p_decision: "valide", p_comment: reviewComment })) setReviewComment("");
-              }}
-            >
-              ✅ Valider
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Sous-missions */}
-      {isPoleRoot && (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">
-              Sous-missions {children.length > 0 && <span className="text-slate-400">({children.filter((c) => c.status === "valide").length}/{children.length})</span>}
-            </h2>
-            {canManage && isOpen(mission.status) && (
-              <Button variant="secondary" onClick={() => setSplitting(true)}>
-                + Sous-mission
-              </Button>
-            )}
-          </div>
-          {children.length === 0 ? (
-            <Empty>
-              {canManage
-                ? "Découpe cette mission en sous-missions, puis attribue-les aux membres de ton pôle."
-                : "Pas encore de sous-missions."}
-            </Empty>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {children.map((c) => (
-                <MissionCard key={c.id} mission={c} compact onAssign={canManage && isOpen(c.status) ? setAssigning : undefined} />
-              ))}
-            </div>
-          )}
-          {canClose && (
-            <Button disabled={busy} onClick={() => rpc("close_mission", { p_mission: mission.id })} className="h-12">
-              🏁 Clôturer la mission et prévenir le bureau
-            </Button>
-          )}
-          {isPoleRoot && canManage && isOpen(mission.status) && children.length > 0 && !allChildrenDone && (
-            <p className="text-center text-xs text-slate-500">Tu pourras clôturer quand toutes les sous-missions seront validées.</p>
-          )}
-        </div>
-      )}
-
-      {/* Historique */}
-      {subs.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <h2 className="font-semibold">Historique des rendus</h2>
-          {subs.map((s) => {
-            const rs = reviews.filter((r) => r.submission_id === s.id);
-            return (
-              <div key={s.id} className={`${cardClass} flex flex-col gap-2 p-4`}>
-                <div className="flex items-center gap-2 text-sm">
-                  <Avatar person={s.profiles} size={24} />
-                  <span className="font-medium">{personName(s.profiles)}</span>
-                  <span className="text-xs text-slate-500">a rendu · {formatDateTime(s.created_at)}</span>
+            <Card className="flex flex-col gap-4 p-4 lg:p-5">
+              {!isPoleRoot && mission.due_at && (
+                <div className="flex flex-col gap-2">
+                  <Route color={o.colorOf(mission)} from={from} mission={mission} />
+                  <div className="flex justify-between text-[13px] text-muted">
+                    <span>Confiée {from ? shortDay(from) : ""}</span>
+                    <span className="font-semibold text-ink">
+                      {shortDay(mission.due_at)}, {dueText(mission).toLowerCase()}
+                    </span>
+                  </div>
                 </div>
-                {s.url && (
-                  <a href={s.url} target="_blank" rel="noreferrer" className="break-all text-sm text-indigo-600 underline dark:text-indigo-400">
-                    {s.url}
+              )}
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div>
+                  <span className="text-[13px] font-semibold text-muted">Contexte</span>
+                  <p className="mt-1 whitespace-pre-wrap text-[15px] leading-relaxed">{mission.context || "Pas de contexte précisé."}</p>
+                </div>
+                <div>
+                  <span className="text-[13px] font-semibold text-muted">Livrable attendu</span>
+                  <p className="mt-1 whitespace-pre-wrap text-[15px] leading-relaxed">{mission.expected || "Pas de livrable précisé."}</p>
+                  {mission.deliverable_url && (
+                    <a href={mission.deliverable_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-[15px] font-bold underline underline-offset-2">
+                      Ouvrir le dossier de dépôt
+                    </a>
+                  )}
+                </div>
+              </div>
+              {parent && (
+                <Link href={`/org/${o.org.id}/mission/${parent.id}`} className="text-[14px] font-bold underline underline-offset-2">
+                  Fait partie de la mission {parent.title}
+                </Link>
+              )}
+              <div className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
+                <span className="text-[13px] font-semibold text-muted">{isPoleRoot ? "Respos du pôle" : "Confiée à"}</span>
+                {people.length === 0 && <span className="text-[14px] text-muted">personne pour l'instant</span>}
+                {people.map((p) => (
+                  <span key={p.id} className="flex items-center gap-2 rounded-full bg-paper py-1 pl-1 pr-3 text-[14px] font-semibold">
+                    <Avatar person={p} size={26} />
+                    {personName(p)}
+                  </span>
+                ))}
+                {mission.priority !== "normale" && <span className="ml-auto text-[13px] text-muted">Priorité {PRIORITY_LABEL[mission.priority]?.toLowerCase()}</span>}
+              </div>
+            </Card>
+
+            {showWork && (
+              <Card className="flex flex-col gap-3 p-4">
+                <h2 className="text-[17px] font-bold">{mission.status === "a_revoir" ? "Ton nouveau rendu" : "Ton rendu"}</h2>
+                {mission.status === "a_faire" && (
+                  <Button variant="secondary" disabled={busy} onClick={() => rpc("start_mission", { p_mission: mission.id }, "C'est noté, la mission est en cours")}>
+                    Je commence
+                  </Button>
+                )}
+                <Field label="Lien vers ton travail">
+                  <input className={inputClass} type="url" placeholder="Drive, Figma, Canva…" value={url} onChange={(e) => setUrl(e.target.value)} />
+                </Field>
+                <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-md border-2 border-ink px-4 text-[15px] font-bold hover:bg-paper">
+                  <span className="truncate">{file ? file.name : "Joindre un fichier (20 Mo max)"}</span>
+                  {file && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setFile(null);
+                      }}
+                      className="text-[14px] font-semibold text-muted underline"
+                    >
+                      Retirer
+                    </button>
+                  )}
+                  <input type="file" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                </label>
+                <Field label={`Un mot pour ${parent ? "ton respo" : "le bureau"} (facultatif)`}>
+                  <input className={inputClass} value={comment} onChange={(e) => setComment(e.target.value)} />
+                </Field>
+                <Button disabled={busy || (!url.trim() && !file)} onClick={submitWork}>
+                  {busy ? "Envoi…" : mission.status === "a_revoir" ? "Rendre à nouveau" : "Rendre la mission"}
+                </Button>
+                {!url.trim() && !file && <p className="text-[13px] text-muted">Ajoute un lien ou un fichier pour pouvoir rendre.</p>}
+              </Card>
+            )}
+
+            {isPoleRoot && (
+              <Card className="p-4 lg:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                  <h2 className="text-[17px] font-bold">
+                    Sous-missions{children.length > 0 && `, ${validatedCount} validée${validatedCount > 1 ? "s" : ""} sur ${children.length}`}
+                  </h2>
+                  {canManage && isOpen(mission.status) && (
+                    <div className="flex flex-wrap gap-2">
+                      {o.org.ai_enabled && (
+                        <Button variant="secondary" onClick={() => setSplitting(true)}>
+                          Proposer un découpage
+                        </Button>
+                      )}
+                      <Button variant="secondary" onClick={() => setAdding(true)}>
+                        Ajouter une sous-mission
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                {children.length === 0 ? (
+                  <p className="border-t border-rule pt-3 text-[15px] text-muted">
+                    {canManage ? "Découpe la mission en sous-missions, puis confie-les aux membres du pôle." : "Pas encore de sous-missions."}
+                  </p>
+                ) : (
+                  children.map((c) => <SubRow key={c.id} sub={c} canManage={canManage} onAssign={setAssigning} />)
+                )}
+              </Card>
+            )}
+
+            {isPoleRoot && canManage && isOpen(mission.status) && (
+              <Card className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
+                <Button disabled={!ready || busy} onClick={() => setConfirm("close")}>
+                  Clôturer la mission
+                </Button>
+                <p className="text-[14px] text-muted">
+                  {ready
+                    ? "Toutes les sous-missions sont validées. Le bureau sera prévenu avec le nom de chaque personne."
+                    : children.length === 0
+                    ? "Possible quand des sous-missions auront été créées et validées."
+                    : `Possible quand les ${children.length} sous-missions seront validées. Le bureau sera alors prévenu, avec le nom de chaque personne.`}
+                </p>
+              </Card>
+            )}
+          </div>
+
+          <aside className="flex flex-col gap-3 lg:w-[320px] lg:shrink-0 lg:gap-4">
+            {canReview && (
+              <Card className="flex flex-col gap-2.5 p-4">
+                <span className="text-[13px] font-semibold text-muted">Rendu à valider</span>
+                {subs[0] && (
+                  <p className="text-[14px] text-muted">
+                    Rendu par {personName(subs[0].profiles)}, {formatDateTime(subs[0].created_at).toLowerCase()}.
+                  </p>
+                )}
+                {subs[0]?.url && (
+                  <a href={subs[0].url} target="_blank" rel="noreferrer" className="break-all text-[15px] font-bold underline underline-offset-2">
+                    {subs[0].url}
                   </a>
                 )}
-                {s.file_path && (
-                  <button onClick={() => openFile(s.file_path)} className="self-start text-sm text-indigo-600 underline dark:text-indigo-400">
-                    📎 {s.file_path.split("/").pop()?.replace(/^\d+-/, "")}
+                {subs[0]?.file_path && (
+                  <button type="button" onClick={() => openFile(subs[0].file_path)} className="w-fit text-[15px] font-bold underline underline-offset-2">
+                    {subs[0].file_path.split("/").pop()?.replace(/^\d+-/, "")}
                   </button>
                 )}
-                {s.comment && <p className="text-sm text-slate-600 dark:text-slate-300">« {s.comment} »</p>}
-                {rs.map((r) => (
-                  <p
-                    key={r.id}
-                    className={`rounded-lg p-2 text-sm ${
-                      r.decision === "valide"
-                        ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                        : "bg-orange-50 text-orange-800 dark:bg-orange-950 dark:text-orange-300"
-                    }`}
-                  >
-                    {r.decision === "valide" ? "✅ Validé" : "🔁 À revoir"} par {personName(r.profiles)}
-                    {r.comment && ` : « ${r.comment} »`}
-                  </p>
-                ))}
-              </div>
-            );
-          })}
+                {subs[0]?.comment && <p className="text-[15px] leading-relaxed">« {subs[0].comment} »</p>}
+                <Field label="Ton commentaire">
+                  <textarea className={cn(inputClass, "min-h-24 py-2.5")} value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} />
+                </Field>
+                <Button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (await rpc("review_mission", { p_mission: mission.id, p_decision: "valide", p_comment: reviewComment }, "Rendu validé")) setReviewComment("");
+                  }}
+                >
+                  Valider le rendu
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy || !reviewComment.trim()}
+                  onClick={async () => {
+                    if (await rpc("review_mission", { p_mission: mission.id, p_decision: "a_revoir", p_comment: reviewComment }, "Correction demandée")) setReviewComment("");
+                  }}
+                >
+                  Demander une correction
+                </Button>
+                <p className="text-[13px] text-muted">
+                  Pour demander une correction, écris d'abord un commentaire : {people[0] ? personName(people[0]) : "la personne"} le verra en haut de sa mission.
+                </p>
+              </Card>
+            )}
+
+            <Card className="flex flex-col gap-3 p-4">
+              <h2 className="text-[17px] font-bold">Historique</h2>
+              {history.map((h, i) => (
+                <p key={i} className="text-[14px] leading-relaxed">
+                  <strong>{h.who ? personName(h.who) : "Quelqu'un"}</strong> {h.text}
+                  <br />
+                  <span className="text-muted">{formatDateTime(h.at)}</span>
+                </p>
+              ))}
+              {subs.length > 0 && (
+                <div className="flex flex-col gap-1 border-t border-rule pt-3">
+                  <span className="text-[13px] font-semibold text-muted">Rendus</span>
+                  {subs.map((s) => (
+                    <span key={s.id} className="text-[14px]">
+                      {s.url && (
+                        <a href={s.url} target="_blank" rel="noreferrer" className="break-all underline">
+                          {s.url}
+                        </a>
+                      )}
+                      {s.file_path && (
+                        <button type="button" onClick={() => openFile(s.file_path)} className="underline">
+                          {s.file_path.split("/").pop()?.replace(/^\d+-/, "")}
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            {o.isStaff && (
+              <Button variant="link" className="self-start text-late" onClick={() => setConfirm("delete")}>
+                Supprimer la mission
+              </Button>
+            )}
+          </aside>
         </div>
-      )}
+      </PageBody>
 
-      {o.isStaff && (
-        <button onClick={remove} className="self-center text-sm text-red-500 hover:underline">
-          Supprimer la mission
-        </button>
-      )}
+      <AssignSheet mission={assigning} onClose={() => setAssigning(null)} />
+      <EditMissionSheet mission={mission} open={editing} onClose={() => setEditing(false)} />
+      {isPoleRoot && <NewMissionSheet open={adding} onClose={() => setAdding(false)} parent={mission} />}
+      {isPoleRoot && <AiSplitSheet mission={mission} open={splitting} onClose={() => setSplitting(false)} />}
+      <ConfirmSheet
+        open={confirm === "close"}
+        title="Clôturer la mission ?"
+        message={`Le bureau sera prévenu que « ${mission.title} » est terminée, avec le nom des personnes qui l'ont réalisée.`}
+        confirmLabel="Clôturer la mission"
+        busy={busy}
+        onClose={() => setConfirm(null)}
+        onConfirm={async () => {
+          if (await rpc("close_mission", { p_mission: mission.id }, "Mission clôturée. Le bureau est prévenu.")) setConfirm(null);
+        }}
+      />
+      <ConfirmSheet
+        open={confirm === "delete"}
+        title="Supprimer la mission ?"
+        message={children.length ? `Ses ${children.length} sous-missions seront supprimées aussi. Cette action est définitive.` : "Cette action est définitive."}
+        confirmLabel="Supprimer"
+        danger
+        busy={busy}
+        onClose={() => setConfirm(null)}
+        onConfirm={remove}
+      />
+    </>
+  );
+}
 
-      <AssignModal mission={assigning} onClose={() => setAssigning(null)} />
-      {isPoleRoot && <NewMissionModal open={splitting} onClose={() => setSplitting(false)} parent={mission} />}
+function SubRow({ sub, canManage, onAssign }: { sub: any; canManage: boolean; onAssign: (m: any) => void }) {
+  const o = useOrg();
+  const people = o.assigneesOf(sub.id);
+  const validator = sub.validated_by ? o.profileById[sub.validated_by] : null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule py-3">
+      <Link href={`/org/${o.org.id}/mission/${sub.id}`} className="min-w-[160px] flex-1 text-[15px] font-bold hover:underline">
+        {sub.title}
+      </Link>
+      <span className="flex w-[130px] items-center gap-2 text-[14px]">
+        {people[0] ? (
+          <>
+            <Avatar person={people[0]} size={28} />
+            <span className="truncate">{personName(people[0])}</span>
+          </>
+        ) : (
+          <span className="text-muted">Personne</span>
+        )}
+      </span>
+      <span className="w-[110px]">
+        <StatusChip mission={sub} />
+      </span>
+      <span className="flex w-[190px] items-center">
+        {sub.status === "rendu" ? (
+          <Link href={`/org/${o.org.id}/mission/${sub.id}`} className="min-h-11 content-center text-[14px] font-bold underline underline-offset-2">
+            Voir le rendu
+          </Link>
+        ) : sub.status === "valide" ? (
+          <span className="text-[13px] text-muted">
+            Validée{validator ? ` par ${personName(validator)}` : ""}
+            {sub.validated_at ? ` le ${shortDay(sub.validated_at)}` : ""}
+          </span>
+        ) : canManage ? (
+          <Button variant="link" className="text-[14px]" onClick={() => onAssign(sub)}>
+            {people.length ? "Réattribuer" : "Confier"}
+          </Button>
+        ) : null}
+      </span>
     </div>
   );
 }

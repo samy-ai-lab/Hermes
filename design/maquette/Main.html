@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Agenda sur téléphone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Archivo,system-ui,sans-serif;color:#14213D;background:#EEF1F6}
+button{font-family:inherit;cursor:pointer;color:#14213D}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #EEF1F6; display: flex; flex-direction: column">
+<header style="background: #14213D; color: #FFFFFF; padding: 18px 16px 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px"><div><p style="margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #B9C2D6">Hermes</p><h1 style="margin: 0; font-size: 34px; line-height: 1; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">Ma semaine</h1><p style="margin: 6px 0 0; font-size: 15px; color: #D5DBEA">Du 30 novembre au 6 décembre</p></div><div style="display: flex; gap: 6px"><button aria-label="Semaine précédente" style="width: 44px; height: 44px; border: 1px solid #5A6788; border-radius: 6px; background: transparent; color: #FFFFFF; font-size: 18px; font-weight: 700">&lt;</button><button aria-label="Semaine suivante" style="width: 44px; height: 44px; border: 1px solid #5A6788; border-radius: 6px; background: transparent; color: #FFFFFF; font-size: 18px; font-weight: 700">&gt;</button></div></header>
+<div style="padding: 12px 16px 0; display: flex; flex-direction: column; gap: 10px">
+<div role="tablist" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; background: #DDE2EC; border-radius: 6px"><button role="tab" aria-selected="true" style="min-height: 40px; border: 0; border-radius: 4px; background: #FFFFFF; font-size: 14px; font-weight: 700">Ma semaine</button><button role="tab" aria-selected="false" style="min-height: 40px; border: 0; border-radius: 4px; background: transparent; font-size: 14px; font-weight: 500">Équipe</button></div>
+<section aria-label="Le trajet de chaque mission, du jour où elle m'a été confiée à l'échéance" style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); display: grid; grid-template-columns: 30px repeat(7, minmax(0, 1fr)); padding: 8px 10px 14px 0">
+<div aria-hidden="true" style="grid-column: 6; grid-row: 1 / 10; background: #E4EAFB; border-radius: 4px"></div>
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+<span style="grid-row: 1; grid-column: {{ d.c }}; text-align: center; font-size: 13px; line-height: 1.2; padding: 4px 0 2px; color: #56607A">{{ d.l }}<br><span style="font-size: 22px; color: #14213D; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">{{ d.n }}</span></span>
+</sc-for>
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="4">
+<span style="grid-row: {{ l.lr }}; grid-column: {{ l.lc }}; padding: 9px 0 3px; font-size: 14px; white-space: nowrap"><span style="font-weight: 700">{{ l.t }}</span> <span style="color: {{ l.sfg }}; font-weight: {{ l.sw }}">{{ l.s }}</span></span>
+</sc-for>
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="4">
+<span aria-hidden="true" style="grid-row: {{ l.rr }}; grid-column: {{ l.col }}; position: relative; display: block; height: 14px">
+<span style="position: absolute; left: 0; right: 0; top: 5px; height: 4px; background: {{ l.c }}; opacity: 0.3"></span>
+<span style="position: absolute; left: 0; top: 5px; height: 4px; background: {{ l.c }}; width: {{ l.p }}"></span>
+<span style="position: absolute; left: 0; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: {{ l.c }}"></span>
+<span style="position: absolute; right: 0; top: 2px; width: 10px; height: 10px; border-radius: 2px; background: #14213D; display: {{ l.end }}"></span>
+<span style="position: absolute; top: 0; left: {{ l.p }}; margin-left: -7px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: #FFFFFF; border: 4px solid {{ l.c }}; display: {{ l.ring }}"></span>
+</span>
+</sc-for>
+</section>
+<section aria-label="Mes cours et mes créneaux de la semaine" style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); display: grid; grid-template-columns: 30px repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(12, 13px); column-gap: 3px; padding: 10px 10px 10px 0">
+<div aria-hidden="true" style="grid-column: 6; grid-row: 1 / 13; background: #E4EAFB; border-radius: 4px"></div>
+<sc-for list="{{ hours }}" as="h" hint-placeholder-count="3">
+<span style="grid-column: 1; grid-row: {{ h.r }}; font-size: 12px; line-height: 13px; text-align: right; padding-right: 5px; color: #56607A">{{ h.t }}</span>
+</sc-for>
+<sc-for list="{{ blocks }}" as="b" hint-placeholder-count="8">
+<div aria-hidden="true" style="grid-column: {{ b.c }}; grid-row: {{ b.r }}; margin: 1px; border-radius: 3px; background: {{ b.bg }}"></div>
+</sc-for>
+</section>
+<p style="margin: -4px 2px 0; font-size: 13px; color: #56607A">Gris : cours. Couleur : créneaux réservés à une mission. Bleu nuit : événements de l'asso.</p>
+<sc-for list="{{ today }}" as="e" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08)">
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; flex: none; background: {{ e.c }}"></span>
+<span style="flex: 1; font-size: 15px; font-weight: 600">{{ e.t }}</span>
+<span style="font-size: 14px; color: #56607A">{{ e.h }}</span>
+</div>
+</sc-for>
+</div>
+<nav aria-label="Onglets" style="margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #FFFFFF; border-top: 1px solid #C9D0DD"><button style="min-height: 64px; border: 0; border-top: 3px solid transparent; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 500; color: #56607A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#56607A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v11H4z"></path><path d="M4 7l8 6 8-6"></path></svg>Missions</button><button style="min-height: 64px; border: 0; border-top: 3px solid #2F5BEA; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 700; color: #14213D"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#14213D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>Agenda</button><button style="min-height: 64px; border: 0; border-top: 3px solid transparent; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 500; color: #56607A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#56607A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3"></circle><circle cx="17" cy="10" r="2.2"></circle><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.900 1.500 5.500 4.500M15.500 14.700c2.300-.2 4.200 1.200 4.900 3.800"></path></svg>Équipe</button><button style="min-height: 64px; border: 0; border-top: 3px solid transparent; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 500; color: #56607A"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#56607A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20v-6M12 20V8M18 20v-9"></path></svg>Bilan</button></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+var L = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'], N = ['30', '1', '2', '3', '4', '5', '6'];
+var MUT = '#56607A', GRIS = '#C9D0DD', RED = '#D62839', BLUE = '#2F5BEA', ORA = '#E8731A', GREEN = '#1E9E6A';
+function ln(i, t, s, c, a, z, endsHere, late) {
+var pct = (6.5 - a) / (z - a) * 100, past = pct >= 100;
+return { t: t, s: s, sfg: late ? RED : MUT, sw: late ? '700' : '400', c: c, lr: String(2 * i + 2), rr: String(2 * i + 3), lc: a + ' / 9', col: a + ' / ' + z, p: (past ? 100 : pct) + '%', ring: past ? 'none' : 'block', end: endsHere ? 'block' : 'none' }; }
+function b(c, r, bg) { return { c: c, r: r, bg: bg }; }
+return {
+days: L.map(function (l, i) { return { l: l, n: N[i], c: String(i + 2) }; }),
+lines: [
+ln(0, 'Kit réseaux', 'en retard depuis jeudi', RED, 2, 6, true, true),
+ln(1, 'Logo du gala', 'encore 5 jours', BLUE, 3, 9, false),
+ln(2, 'Esquisses', 'encore 3 jours', ORA, 4, 9, false),
+ln(3, 'Affiche', 'encore 8 jours', GREEN, 6, 9, false)
+],
+hours: [{ t: '8h', r: '1' }, { t: '12h', r: '5' }, { t: '16h', r: '9' }],
+blocks: [b('2', '1 / 5', GRIS), b('2', '7 / 9', GRIS), b('3', '2 / 5', GRIS), b('3', '10 / 12', ORA), b('4', '1 / 10', GRIS), b('5', '6 / 10', GRIS), b('6', '1 / 3', GRIS), b('6', '7 / 10', BLUE), b('7', '3 / 6', GREEN), b('5', '11 / 13', '#14213D')],
+today: [{ c: BLUE, t: 'Créneau pour le logo du gala', h: '14h à 17h' }]
+};
+}
+}
+</script>
+</body>
+</html>

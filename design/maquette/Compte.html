@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mon compte sur téléphone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Archivo,system-ui,sans-serif;color:#14213D;background:#EEF1F6}
+button{font-family:inherit;cursor:pointer;color:#14213D}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #EEF1F6; display: flex; flex-direction: column">
+<header style="background: #14213D; color: #FFFFFF; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 6px"><a href="#" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: #D5DBEA; text-decoration: none">&lt; Retour</a><div style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><h1 style="margin: 0; font-size: 30px; line-height: 1; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">Amine Mansouri</h1></div></header>
+<div style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 12px">
+<section aria-label="Mes associations" style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08)">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700; padding: 12px 16px 6px">Mes associations</h2>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 16px; border-top: 1px solid #C9D0DD"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Numéris</span><span style="font-size: 13px; color: #56607A">Membre du pôle Créa</span></span><span style="font-size: 13px; font-weight: 700">Ouverte</span></div><div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 16px; border-top: 1px solid #C9D0DD"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">AIR</span><span style="font-size: 13px; color: #56607A">Respo du pôle Méca</span></span><button style="min-height: 44px; padding: 0 4px; border: 0; background: transparent; font-size: 14px; font-weight: 700; text-decoration: underline">Ouvrir</button></div>
+</section>
+<section aria-label="Mon calendrier" style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08)">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700; padding: 12px 16px 6px">Mon calendrier</h2>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 16px; border-top: 1px solid #C9D0DD"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Calendrier ISEP relié</span><span style="font-size: 13px; color: #56607A">Mis à jour il y a 2 heures</span></span><button style="min-height: 44px; padding: 0 4px; border: 0; background: transparent; font-size: 14px; font-weight: 700; text-decoration: underline">Modifier</button></div><div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 16px; border-top: 1px solid #C9D0DD"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Échéances dans mon calendrier</span><span style="font-size: 13px; color: #56607A">Recevoir mes missions dans Apple ou Google Agenda</span></span><button style="min-height: 44px; padding: 0 4px; border: 0; background: transparent; font-size: 14px; font-weight: 700; text-decoration: underline">Activer</button></div>
+<p style="margin: 0; padding: 10px 16px 14px; border-top: 1px solid #C9D0DD; font-size: 13px; line-height: 1.45; color: #56607A">Le bureau et tes respos voient seulement quand tu es occupé. Le détail de tes cours et de tes rendez-vous reste privé.</p>
+</section>
+<section aria-label="Notifications" style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08)">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700; padding: 12px 16px 6px">Notifications</h2>
+<div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 16px; border-top: 1px solid #C9D0DD"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Nouvelles missions</span></span><button role="switch" aria-checked="true" aria-label="Nouvelles missions" style="flex: none; width: 48px; height: 28px; padding: 3px; border: 0; border-radius: 14px; background: #14213D; display: flex; justify-content: flex-end"><span style="width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></button></div><div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 16px; border-top: 1px solid #C9D0DD"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Rappels avant l'échéance</span></span><button role="switch" aria-checked="true" aria-label="Rappels avant l'échéance" style="flex: none; width: 48px; height: 28px; padding: 3px; border: 0; border-radius: 14px; background: #14213D; display: flex; justify-content: flex-end"><span style="width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></button></div><div style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 16px; border-top: 1px solid #C9D0DD"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Événements de l'asso</span></span><button role="switch" aria-checked="false" aria-label="Événements de l'asso" style="flex: none; width: 48px; height: 28px; padding: 3px; border: 0; border-radius: 14px; background: #B9C2D6; display: flex; justify-content: flex-start"><span style="width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span></button></div>
+</section>
+<button style="min-height: 44px; padding: 0 4px; border: 0; background: transparent; font-size: 14px; font-weight: 700; text-decoration: underline; align-self: flex-start; color: #A81C2B">Se déconnecter</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

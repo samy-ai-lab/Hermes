@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Button, ErrorText, Field, inputClass } from "@/components/ui";
 
 export default function Onboarding() {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -14,58 +15,37 @@ export default function Onboarding() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!first.trim()) {
-      setError("Indique au moins ton prénom.");
-      return;
-    }
+    if (!first.trim()) return setError("Indique au moins ton prénom.");
     setError(null);
     setLoading(true);
-    const { error } = await supabase.rpc("set_my_name", {
-      p_full_name: `${first.trim()} ${last.trim()}`.trim(),
-    });
+    const { error } = await supabase.rpc("set_my_name", { p_full_name: `${first.trim()} ${last.trim()}`.trim() });
     setLoading(false);
-    if (error) {
-      setError(`Enregistrement impossible : ${error.message}`);
-      return;
-    }
+    if (error) return setError(`Ton nom n'a pas pu être enregistré : ${error.message}`);
     router.replace("/home");
     router.refresh();
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-6">
-      <div>
-        <h1 className="text-2xl font-bold">Bienvenue sur Hermes 👋</h1>
-        <p className="mt-1 text-slate-500">Comment tu t'appelles ? C'est ce que verra ton équipe.</p>
-      </div>
-      <form onSubmit={save} className="flex flex-col gap-3">
-        <input
-          value={first}
-          onChange={(e) => setFirst(e.target.value)}
-          placeholder="Prénom"
-          autoComplete="given-name"
-          className="h-12 rounded-xl border border-slate-300 bg-white px-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-        />
-        <input
-          value={last}
-          onChange={(e) => setLast(e.target.value)}
-          placeholder="Nom"
-          autoComplete="family-name"
-          className="h-12 rounded-xl border border-slate-300 bg-white px-4 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-        />
-        <button
-          type="submit"
-          disabled={loading}
-          className="h-12 rounded-xl bg-indigo-600 font-medium text-white active:scale-[0.98] disabled:opacity-60"
-        >
+    <main className="flex min-h-dvh flex-col bg-paper">
+      <header className="bg-ink px-6 pb-10 pt-[max(env(safe-area-inset-top),2.5rem)] text-white">
+        <div className="mx-auto max-w-sm">
+          <span className="font-display text-[22px]">Hermes</span>
+          <h1 className="mt-8 font-display text-[40px] leading-none">Bienvenue</h1>
+          <p className="mt-2 text-[16px] text-ink-muted">Comment tu t'appelles ? C'est le nom que verra ton équipe.</p>
+        </div>
+      </header>
+      <form onSubmit={save} className="mx-auto flex w-full max-w-sm flex-col gap-4 px-6 py-8">
+        <Field label="Prénom">
+          <input className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} autoComplete="given-name" autoFocus />
+        </Field>
+        <Field label="Nom">
+          <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} autoComplete="family-name" />
+        </Field>
+        <ErrorText error={error} />
+        <Button type="submit" disabled={loading}>
           {loading ? "Enregistrement…" : "Continuer"}
-        </button>
+        </Button>
       </form>
-      {error && (
-        <p className="rounded-lg bg-red-50 p-3 text-center text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </p>
-      )}
     </main>
   );
 }

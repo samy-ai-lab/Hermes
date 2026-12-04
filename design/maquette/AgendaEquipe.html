@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Agenda de l'équipe sur ordinateur</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Archivo,system-ui,sans-serif;color:#14213D;background:#EEF1F6}
+button{font-family:inherit;cursor:pointer;color:#14213D}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 860px; background: #EEF1F6">
+<aside aria-label="Menu" style="flex: 1 1 240px; max-width: 264px; background: #14213D; color: #FFFFFF; padding: 22px 16px; display: flex; flex-direction: column; gap: 6px"><span style="padding: 0 8px 10px; font-size: 28px; line-height: 1; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">Hermes</span><button style="display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; margin-bottom: 8px; border: 1px solid #5A6788; border-radius: 6px; background: transparent; color: #FFFFFF; font-size: 15px; font-weight: 700">Numéris<span style="font-size: 13px; font-weight: 500; color: #B9C2D6">Changer d'asso</span></button><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Organigramme</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Missions</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 700; color: #FFFFFF; background: #27365F">Agenda</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Bilan</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Réglages</a><div style="margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid #33426B"><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex: none; color: #FFFFFF; background: #FFFFFF; color: #14213D">SA</span><span style="flex: 1; font-size: 14px; font-weight: 600">Samy A.</span><a href="#" style="font-size: 13px; color: #D5DBEA">3 notifications</a></div></aside>
+<main style="flex: 999 1 560px; min-width: 0; padding: 26px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div>
+<h1 style="margin: 0; font-size: 38px; line-height: 1; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">Agenda de l'équipe</h1>
+<p style="margin: 8px 0 0; font-size: 16px; color: #56607A">Superpose les emplois du temps pour trouver un créneau commun, ou clique sur un créneau pour voir qui est disponible.</p>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<button aria-label="Semaine précédente" style="min-height: 44px; padding: 0 14px; border: 2px solid #14213D; border-radius: 6px; background: #FFFFFF; font-size: 15px; font-weight: 700">&lt;</button>
+<span style="font-size: 15px; font-weight: 600">7 au 13 décembre</span>
+<button aria-label="Semaine suivante" style="min-height: 44px; padding: 0 14px; border: 2px solid #14213D; border-radius: 6px; background: #FFFFFF; font-size: 15px; font-weight: 700">&gt;</button>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<section aria-label="Personnes à prendre en compte" style="flex: 1 1 200px; max-width: 220px; background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); padding: 14px 16px; display: flex; flex-direction: column">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700; padding-bottom: 6px">Avec qui ?</h2>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; font-weight: 500"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #14213D"><span style="flex: 1">Le bureau</span><span style="font-size: 13px; color: #56607A">3</span></label><label style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; font-weight: 500"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #14213D"><span style="flex: 1">Pôle Créa</span><span style="font-size: 13px; color: #56607A">4</span></label><label style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; font-weight: 500"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #14213D"><span style="flex: 1">Pôle Com</span><span style="font-size: 13px; color: #56607A">5</span></label><label style="display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; font-weight: 500"><input type="checkbox" style="width: 18px; height: 18px; accent-color: #14213D"><span style="flex: 1">Pôle Partenariats</span><span style="font-size: 13px; color: #56607A">5</span></label>
+<button style="align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 14px; font-weight: 700; text-decoration: underline">Choisir personne par personne</button>
+<p style="margin: 8px 0 0; padding-top: 10px; border-top: 1px solid #C9D0DD; font-size: 13px; line-height: 1.45; color: #56607A">12 personnes, dont 10 ont relié leur calendrier. Les 2 autres sont comptées comme « non renseigné ».</p>
+</section>
+<section aria-label="Disponibilités superposées" style="flex: 999 1 420px; min-width: 0; background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); padding: 12px 14px 14px; overflow-x: auto">
+<div style="min-width: 460px; display: flex; flex-direction: column; gap: 3px">
+<div style="display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 3px; font-size: 13px; text-align: center; color: #56607A; padding-bottom: 4px">
+<span></span>
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="7"><span>{{ d.l }} <strong style="color: #14213D">{{ d.n }}</strong></span></sc-for>
+</div>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="12">
+<div style="display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 3px">
+<span style="font-size: 12px; text-align: right; padding-right: 6px; line-height: 30px; color: #56607A">{{ r.h }}</span>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="7">
+<button aria-label="{{ c.al }}" style="height: 30px; padding: 0; border: 0; border-radius: 3px; font-size: 13px; font-weight: 600; background: {{ c.bg }}; color: {{ c.fg }}; outline: {{ c.o }}; outline-offset: 1px">{{ c.n }}</button>
+</sc-for>
+</div>
+</sc-for>
+<p style="margin: 8px 0 0; font-size: 13px; color: #56607A">Chaque case indique le nombre de personnes disponibles sur 12. Plus la case est foncée, plus il y a de monde.</p>
+</div>
+</section>
+<section aria-label="Créneau sélectionné" style="flex: 1 1 250px; max-width: 290px; display: flex; flex-direction: column; gap: 12px">
+<div style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 13px; font-weight: 600; color: #56607A">Créneau sélectionné</span>
+<h2 style="margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700">Jeudi 10 décembre, 18h à 20h</h2>
+<p style="margin: 0; font-size: 15px"><strong>10 disponibles</strong> sur 12</p>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px">
+<li style="display: flex; justify-content: space-between"><span>Tom R.</span><span style="color: #A81C2B; font-weight: 600">Occupé</span></li>
+<li style="display: flex; justify-content: space-between"><span>Nour B.</span><span style="color: #56607A">Non renseigné</span></li>
+</ul>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #56607A">Nom de l'événement<input type="text" value="Préparation du gala" style="min-height: 48px; box-sizing: border-box; width: 100%; padding: 0 12px; border: 1px solid #8A94AB; border-radius: 6px; background: #FFFFFF; font: inherit; font-size: 15px; color: #14213D"></label>
+<button style="min-height: 48px; padding: 0 18px; border: 0; border-radius: 6px; background: #14213D; color: #FFFFFF; font-size: 15px; font-weight: 700">Créer l'événement</button>
+<p style="margin: 0; font-size: 13px; color: #56607A">Les 12 personnes seront prévenues et l'événement s'ajoutera à leur agenda.</p>
+</div>
+<div style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">Meilleurs créneaux de la semaine</h2>
+<button style="display: flex; justify-content: space-between; min-height: 44px; align-items: center; padding: 0 12px; border: 2px solid #14213D; border-radius: 6px; background: #FFFFFF; font-size: 14px; font-weight: 600"><span>Jeu. 10, 18h à 20h</span><span>10 sur 12</span></button>
+<button style="display: flex; justify-content: space-between; min-height: 44px; align-items: center; padding: 0 12px; border: 1px solid #C9D0DD; border-radius: 6px; background: #FFFFFF; font-size: 14px"><span>Mar. 8, 12h à 14h</span><span>9 sur 12</span></button>
+<button style="display: flex; justify-content: space-between; min-height: 44px; align-items: center; padding: 0 12px; border: 1px solid #C9D0DD; border-radius: 6px; background: #FFFFFF; font-size: 14px"><span>Sam. 12, 10h à 12h</span><span>9 sur 12</span></button>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+var L = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'], N = ['7', '8', '9', '10', '11', '12', '13'];
+function free(h, d) {
+if (d === 3 && h >= 18) return 10;
+if (d === 1 && (h === 12 || h === 13)) return 9;
+if (d === 5 && (h === 10 || h === 11)) return 9;
+if (d >= 5) return 5 + ((h * 3 + d) % 4);
+if (h < 12) return 1 + ((h + d) % 3);
+if (h < 14) return 6 + (d % 2);
+if (h < 18) return 2 + ((h + d * 2) % 4);
+return 7 + ((d + h) % 2);
+}
+function look(n) { return n >= 9 ? ['#2F5BEA', '#FFFFFF'] : n >= 7 ? ['#8FA6EE', '#14213D'] : n >= 4 ? ['#D0D9F6', '#14213D'] : ['#F1F3F8', '#56607A']; }
+var rows = [];
+for (var h = 8; h < 20; h++) {
+var cells = [];
+for (var d = 0; d < 7; d++) { var n = free(h, d), k = look(n), sel = d === 3 && h >= 18;
+cells.push({ n: String(n), bg: k[0], fg: k[1], o: sel ? '3px solid #14213D' : 'none', al: L[d] + ' ' + N[d] + ' à ' + h + 'h, ' + n + ' disponibles' }); }
+rows.push({ h: h + 'h', cells: cells });
+}
+return { days: L.map(function (l, i) { return { l: l, n: N[i] }; }), rows: rows };
+}
+}
+</script>
+</body>
+</html>

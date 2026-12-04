@@ -2,94 +2,141 @@
 
 import { useState } from "react";
 import { useOrg } from "@/lib/org-context";
-import { isLate, isOpen } from "@/lib/format";
-import { AssignModal, MissionCard, NewMissionModal } from "@/components/missions";
-import { Button, Empty } from "@/components/ui";
+import { MissionRow, NewMissionSheet, UrgentMissionCard } from "@/components/missions";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { Button, Empty, Segmented, SectionTitle } from "@/components/ui";
+import { firstName, isLate, isOpen, plural } from "@/lib/format";
 
-const FILTERS = [
-  { key: "open", label: "En cours" },
-  { key: "late", label: "En retard" },
-  { key: "review", label: "À valider" },
-  { key: "done", label: "Terminées" },
-  { key: "all", label: "Toutes" },
-];
+type View = "miennes" | "valider" | "toutes";
+type Filter = "cours" | "retard" | "terminees";
 
 export default function MissionsPage() {
   const o = useOrg();
-  const [filter, setFilter] = useState("open");
+  const [view, setView] = useState<View>("miennes");
+  const [filter, setFilter] = useState<Filter>("cours");
   const [creating, setCreating] = useState(false);
-  const [assigning, setAssigning] = useState<any>(null);
+  const meId = o.me?.id;
+  const canTeam = o.isStaff || o.isRespo;
 
-  // Le bureau voit les missions principales ; le respo voit celles de ses pôles.
-  const roots = o.missions.filter(
-    (m) => !m.parent_id && (o.isStaff || (m.pole_id && o.respoPoles.includes(m.pole_id)))
-  );
-  const subsToReview = o.missions.filter(
-    (m) => m.parent_id && m.status === "rendu" && o.canManage(m)
-  );
+  const byDue = (a: any, b: any) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999");
 
-  const list = (() => {
-    switch (filter) {
-      case "late":
-        return roots.filter(isLate);
-      case "review":
-        return [...roots.filter((m) => m.status === "rendu"), ...subsToReview];
-      case "done":
-        return roots.filter((m) => !isOpen(m.status));
-      case "all":
-        return roots;
-      default:
-        return roots.filter((m) => isOpen(m.status));
-    }
-  })().sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"));
+  // Les miennes : tout ce qui m'est confié, y compris les missions de pôle reçues en tant que respo.
+  const mineIds = new Set(o.assignees.filter((a) => a.user_id === meId).map((a) => a.mission_id));
+  const mine = o.missions.filter((m) => mineIds.has(m.id));
+  const mineOpen = mine.filter((m) => isOpen(m.status) && m.status !== "rendu");
+  // Une mission de pôle reçue en tant que respo se découpe, elle ne se « rend » pas : jamais en carte urgente.
+  const isPoleRoot = (m: any) => m.target_type === "pole" && !m.parent_id;
+  const urgent = mineOpen.filter((m) => !isPoleRoot(m) && (isLate(m) || m.status === "a_revoir")).sort(byDue);
+  const waiting = mine.filter((m) => m.status === "rendu").sort(byDue);
+  const rest = mineOpen.filter((m) => !urgent.includes(m)).sort(byDue);
+  const weekAgo = Date.now() - 7 * 86400000;
+  const doneWeek = mine.filter((m) => m.status === "valide" && m.validated_at && new Date(m.validated_at).getTime() > weekAgo).length;
 
-  const counts: Record<string, number> = {
-    open: roots.filter((m) => isOpen(m.status)).length,
-    late: roots.filter(isLate).length,
-    review: roots.filter((m) => m.status === "rendu").length + subsToReview.length,
-    done: roots.filter((m) => !isOpen(m.status)).length,
-    all: roots.length,
-  };
+  // À valider : les rendus que je peux valider.
+  const toReview = o.missions.filter((m) => o.canReview(m)).sort(byDue);
+
+  // Toutes : les missions principales visibles (bureau) ou celles de mes pôles (respo).
+  const roots = o.missions.filter((m) => !m.parent_id && (o.isStaff || (m.pole_id && o.respoPoles.includes(m.pole_id))));
+  const all =
+    filter === "retard"
+      ? roots.filter((m) => isLate(m) || o.childrenOf(m.id).some(isLate))
+      : filter === "terminees"
+      ? roots.filter((m) => !isOpen(m.status))
+      : roots.filter((m) => isOpen(m.status));
+
+  const lateCount = urgent.filter(isLate).length;
+  const openCount = mineOpen.length + waiting.length;
+  const title = openCount === 0 ? "Aucune mission en cours" : `${plural(openCount, "mission en cours", "missions en cours")}`;
+  const subtitle =
+    lateCount > 0
+      ? `Bonjour ${firstName(o.me)}. ${lateCount > 1 ? `${lateCount} missions sont en retard.` : "Une mission est en retard."}`
+      : `Bonjour ${firstName(o.me)}.`;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Missions</h1>
-        {o.isStaff && <Button onClick={() => setCreating(true)}>+ Nouvelle mission</Button>}
-      </div>
+    <>
+      <PageHeader
+        title={view === "miennes" ? title : view === "valider" ? "Rendus à valider" : "Toutes les missions"}
+        subtitle={view === "miennes" ? subtitle : view === "valider" ? `${plural(toReview.length, "rendu attend", "rendus attendent")} ta validation.` : o.org.name}
+        action={
+          o.isStaff ? (
+            <Button variant="onInk" className="lg:bg-ink lg:text-white lg:hover:bg-ink-2" onClick={() => setCreating(true)}>
+              Nouvelle mission
+            </Button>
+          ) : undefined
+        }
+      />
+      <PageBody className="lg:max-w-4xl">
+        {canTeam && (
+          <Segmented
+            label="Quelles missions"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "miennes", label: "Les miennes" },
+              { value: "valider", label: "À valider", count: toReview.length },
+              { value: "toutes", label: "Toutes" },
+            ]}
+          />
+        )}
 
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${
-              filter === f.key
-                ? "bg-indigo-600 text-white"
-                : "bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800"
-            }`}
-          >
-            {f.label} <span className="opacity-70">{counts[f.key]}</span>
-          </button>
-        ))}
-      </div>
+        {view === "miennes" && (
+          <>
+            {mine.length === 0 && <Empty>Aucune mission ne t'est confiée pour l'instant.</Empty>}
+            {urgent.map((m) => (
+              <UrgentMissionCard key={m.id} mission={m} />
+            ))}
+            {rest.length > 0 && (
+              <div className="flex flex-col gap-3">
+                {urgent.length > 0 && <SectionTitle>La suite</SectionTitle>}
+                {rest.map((m) => (
+                  <MissionRow key={m.id} mission={m} userId={meId} />
+                ))}
+              </div>
+            )}
+            {waiting.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <SectionTitle>Rendues, en attente de validation</SectionTitle>
+                {waiting.map((m) => (
+                  <MissionRow key={m.id} mission={m} userId={meId} />
+                ))}
+              </div>
+            )}
+            {doneWeek > 0 && <p className="px-1 text-[14px] text-muted">{plural(doneWeek, "mission validée", "missions validées")} cette semaine.</p>}
+          </>
+        )}
 
-      {list.length === 0 ? (
-        <Empty>Aucune mission ici.</Empty>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((m) => (
-            <MissionCard
-              key={m.id}
-              mission={m}
-              onAssign={o.canManage(m) && isOpen(m.status) && (o.isStaff || m.parent_id) ? setAssigning : undefined}
-            />
+        {view === "valider" &&
+          (toReview.length === 0 ? (
+            <Empty>Aucun rendu en attente.</Empty>
+          ) : (
+            toReview.map((m) => <MissionRow key={m.id} mission={m} showPeople />)
           ))}
-        </div>
-      )}
 
-      <NewMissionModal open={creating} onClose={() => setCreating(false)} />
-      <AssignModal mission={assigning} onClose={() => setAssigning(null)} />
-    </div>
+        {view === "toutes" && (
+          <>
+            <Segmented
+              label="Filtrer"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: "cours", label: "En cours" },
+                { value: "retard", label: "En retard" },
+                { value: "terminees", label: "Terminées" },
+              ]}
+            />
+            {all.length === 0 ? (
+              <Empty>Aucune mission ici.</Empty>
+            ) : (
+              <div className="grid gap-3 lg:grid-cols-2">
+                {all.sort(byDue).map((m) => (
+                  <MissionRow key={m.id} mission={m} showPeople />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </PageBody>
+      <NewMissionSheet open={creating} onClose={() => setCreating(false)} />
+    </>
   );
 }

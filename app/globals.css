@@ -1,10 +1,62 @@
 @import "tailwindcss";
 
+/* Hermes V2 — jetons de design (voir GUIDE-V2.md, section 2) */
+@theme {
+  --color-ink: #14213d;
+  --color-ink-2: #27365f;
+  --color-ink-line: #5a6788;
+  --color-ink-muted: #d5dbea;
+  --color-paper: #eef1f6;
+  --color-muted: #56607a;
+  --color-rule: #c9d0dd;
+  --color-accent: #2f5bea;
+  --color-accent-soft: #e4eafb;
+  --color-late: #a81c2b;
+  --color-late-soft: #fbe9eb;
+  --color-late-line: #d62839;
+  --color-run: #1e3fa8;
+  --color-wait: #7a4a00;
+  --color-wait-soft: #fff1d6;
+  --color-done: #12663f;
+  --color-done-soft: #ddf3e9;
+  --font-sans: var(--font-archivo), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow-card: 0 1px 0 #c9d0dd, 0 6px 16px rgba(20, 33, 61, 0.08);
+  --shadow-lift: 0 0 0 2px #2f5bea, 0 16px 32px rgba(20, 33, 61, 0.24);
+}
+
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  background: var(--color-paper);
+  color: var(--color-ink);
   min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Titres d'écran : Archivo étroit */
+.font-display {
+  font-stretch: 68%;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  line-height: 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

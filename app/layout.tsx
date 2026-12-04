@@ -1,17 +1,32 @@
 import type { Metadata, Viewport } from "next";
+import { Archivo } from "next/font/google";
 import "./globals.css";
 import { ServiceWorkerRegister } from "@/components/push-setup";
+import { Providers } from "@/components/providers";
+
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-archivo",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Hermes",
-  description: "Les missions de ton asso, au bon endroit, au bon moment.",
+  description: "Les missions de ton asso, suivies jusqu'au bout.",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Hermes", statusBarStyle: "default" },
-  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192" }], apple: "/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Hermes", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#4f46e5",
+  themeColor: "#14213d",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -19,10 +34,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr">
-      <body>
+    <html lang="fr" className={archivo.variable}>
+      <body className="font-sans text-[15px]">
         <ServiceWorkerRegister />
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

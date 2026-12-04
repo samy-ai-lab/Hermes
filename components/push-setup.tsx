@@ -23,7 +23,7 @@ export function ServiceWorkerRegister() {
 type State = "loading" | "unsupported" | "ios-install" | "ask" | "denied" | "enabled";
 
 /** Carte d'accueil : installer l'appli puis activer les notifications. */
-export function PushSetup() {
+export function PushSetup({ inSettings = false }: { inSettings?: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const [state, setState] = useState<State>("loading");
   const [busy, setBusy] = useState(false);
@@ -86,7 +86,7 @@ export function PushSetup() {
       if (error) throw new Error(error.message);
       setState("enabled");
     } catch (e: any) {
-      setError(e?.message ?? "Activation impossible.");
+      setError(e?.message ?? "Les notifications n'ont pas pu être activées.");
     } finally {
       setBusy(false);
     }
@@ -99,48 +99,36 @@ export function PushSetup() {
     } catch {}
   }
 
-  if (state === "loading" || state === "enabled" || hidden) return null;
+  if (state === "loading") return null;
+  if (!inSettings && (state === "enabled" || hidden)) return null;
+
+  const text: Record<Exclude<State, "loading">, { title: string; body: string }> = {
+    "ios-install": {
+      title: "Installe Hermes sur ton iPhone",
+      body: "Pour recevoir les notifications : dans Safari, touche Partager (le carré avec la flèche), puis « Sur l'écran d'accueil ». Ouvre ensuite Hermes depuis l'icône.",
+    },
+    ask: { title: "Active les notifications", body: "Pour être prévenu des nouvelles missions et des échéances, même appli fermée." },
+    denied: { title: "Notifications bloquées", body: "Autorise Hermes dans les réglages de notifications de ton téléphone ou de ton navigateur." },
+    unsupported: { title: "Notifications indisponibles ici", body: "Sur Android, utilise Chrome. Sur iPhone, installe Hermes sur l'écran d'accueil depuis Safari." },
+    enabled: { title: "Notifications activées sur cet appareil", body: "Tu les reçois même quand l'appli est fermée." },
+  };
+  const t = text[state];
 
   return (
-    <div className="relative rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-      <button onClick={hide} className="absolute right-3 top-2 text-amber-700/60" aria-label="Masquer">
-        ✕
-      </button>
-      {state === "ios-install" && (
-        <>
-          <p className="font-semibold">📲 Installe Hermes sur ton iPhone</p>
-          <p className="mt-1 text-sm">
-            Pour recevoir les notifications : dans Safari, touche <strong>Partager</strong> (le carré avec la flèche), puis{" "}
-            <strong>« Sur l'écran d'accueil »</strong>. Ouvre ensuite Hermes depuis l'icône et reviens ici.
-          </p>
-        </>
+    <div className={inSettings ? "flex flex-col gap-2" : "relative flex flex-col gap-2 rounded-md border-l-4 border-accent bg-white p-4 pr-12 shadow-card"}>
+      {!inSettings && (
+        <button type="button" onClick={hide} className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center text-[13px] font-semibold text-muted underline" aria-label="Masquer ce message">
+          Masquer
+        </button>
       )}
+      <p className="text-[16px] font-bold">{t.title}</p>
+      <p className="text-[14px] text-muted">{t.body}</p>
       {state === "ask" && (
-        <>
-          <p className="font-semibold">🔔 Active les notifications</p>
-          <p className="mt-1 text-sm">Pour être prévenu·e des nouvelles missions et des échéances, même appli fermée.</p>
-          <button
-            onClick={enable}
-            disabled={busy}
-            className="mt-3 h-10 rounded-xl bg-amber-500 px-4 text-sm font-semibold text-white disabled:opacity-60"
-          >
-            {busy ? "Activation…" : "Activer les notifications"}
-          </button>
-        </>
+        <button type="button" onClick={enable} disabled={busy} className="mt-1 min-h-11 self-start rounded-md bg-ink px-4 text-[15px] font-bold text-white hover:bg-ink-2 disabled:opacity-60">
+          {busy ? "Activation…" : "Activer les notifications"}
+        </button>
       )}
-      {state === "denied" && (
-        <>
-          <p className="font-semibold">🔕 Notifications bloquées</p>
-          <p className="mt-1 text-sm">Autorise Hermes dans les réglages de notifications de ton téléphone ou de ton navigateur.</p>
-        </>
-      )}
-      {state === "unsupported" && (
-        <>
-          <p className="font-semibold">Notifications indisponibles sur ce navigateur</p>
-          <p className="mt-1 text-sm">Sur Android, utilise Chrome. Sur iPhone, installe Hermes sur l'écran d'accueil depuis Safari.</p>
-        </>
-      )}
-      {error && <p className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {error && <p role="alert" className="text-[14px] font-semibold text-late">{error}</p>}
     </div>
   );
 }

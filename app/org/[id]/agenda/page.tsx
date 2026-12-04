@@ -1,0 +1,775 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { useOrg } from "@/lib/org-context";
+import { useToast } from "@/components/providers";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Segmented, SectionTitle, Sheet, cn, inputClass } from "@/components/ui";
+import { hourLabel, isOpen, longDay, personName, plural, shortDay } from "@/lib/format";
+import { DAY_END, DAY_START, addDays, addHours, dayIndex, sameDay, slotRows, startOfWeek, weekDays, weekLabel } from "@/lib/week";
+
+const HOURS = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i);
+const ROW = 22; // hauteur d'une demi-heure, en pixels
+const DAY_SHORT = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+type Item = { kind: "cours" | "creneau" | "evenement"; title: string; starts_at: string; ends_at: string; mission_id: string | null; color: string | null };
+
+export default function AgendaPage() {
+  const o = useOrg();
+  const canTeam = o.isStaff || o.isRespo;
+  const [view, setView] = useState<"moi" | "equipe">("moi");
+  const [monday, setMonday] = useState(() => startOfWeek(new Date()));
+
+  const nav = (
+    <div className="flex items-center gap-2">
+      <Button variant="secondary" aria-label="Semaine précédente" onClick={() => setMonday((m) => addDays(m, -7))}>
+        ‹
+      </Button>
+      <Button variant="secondary" onClick={() => setMonday(startOfWeek(new Date()))}>
+        Cette semaine
+      </Button>
+      <Button variant="secondary" aria-label="Semaine suivante" onClick={() => setMonday((m) => addDays(m, 7))}>
+        ›
+      </Button>
+    </div>
+  );
+
+  return (
+    <>
+      <PageHeader title={view === "moi" ? "Ma semaine" : "Agenda de l'équipe"} subtitle={weekLabel(monday)} />
+      <PageBody>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {canTeam ? (
+            <Segmented
+              label="Quel agenda"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "moi", label: "Ma semaine" },
+                { value: "equipe", label: "L'équipe" },
+              ]}
+            />
+          ) : (
+            <span />
+          )}
+          {nav}
+        </div>
+        {view === "moi" ? <MyWeek monday={monday} /> : <TeamAgenda monday={monday} />}
+      </PageBody>
+    </>
+  );
+}
+
+// =====================================================================
+// Ma semaine
+// =====================================================================
+
+function MyWeek({ monday }: { monday: Date }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [items, setItems] = useState<Item[]>([]);
+  const [hasFeed, setHasFeed] = useState<boolean | null>(null);
+  const [invites, setInvites] = useState<any[]>([]);
+  const [reserve, setReserve] = useState<null | { start: Date }>(null);
+  const [free, setFree] = useState<Item | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [day, setDay] = useState(() => {
+    const i = dayIndex(startOfWeek(new Date()), new Date());
+    return i >= 0 && i <= 6 ? i : 0;
+  });
+  const days = weekDays(monday);
+  const meId = o.me?.id;
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.rpc("my_week", { p_from: monday.toISOString(), p_to: addDays(monday, 7).toISOString() });
+    setItems((data ?? []) as Item[]);
+    const { count } = await supabase.from("calendar_feeds").select("id", { count: "exact", head: true });
+    setHasFeed((count ?? 0) > 0);
+    const { data: inv } = await supabase
+      .from("event_attendees")
+      .select("event_id, response, events(id, org_id, title, place, starts_at, ends_at)")
+      .eq("user_id", meId)
+      .eq("response", "attente");
+    setInvites((inv ?? []).filter((x: any) => x.events && new Date(x.events.ends_at) > new Date()));
+  }, [supabase, monday, meId]);
+
+  useEffect(() => {
+    if (meId) load();
+  }, [load, meId]);
+
+  // Missions qui me sont confiées et dont le trajet croise la semaine.
+  const myMissions = useMemo(() => {
+    const ids = new Set(o.assignees.filter((a) => a.user_id === meId).map((a) => a.mission_id));
+    return o.missions
+      .filter((m) => ids.has(m.id) && isOpen(m.status) && !(m.target_type === "pole" && !m.parent_id))
+      .sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"));
+  }, [o.missions, o.assignees, meId]);
+
+  const routes = myMissions
+    .filter((m) => m.due_at)
+    .map((m) => {
+      const from = new Date(o.assignedAt(m.id, meId) ?? m.created_at);
+      const to = new Date(m.due_at);
+      const a = dayIndex(monday, from);
+      const b = dayIndex(monday, to);
+      if (b < 0 || a > 6) return null;
+      return { m, start: Math.max(0, a), end: Math.min(6, b), endsHere: b <= 6, startsHere: a >= 0 };
+    })
+    .filter(Boolean) as { m: any; start: number; end: number; endsHere: boolean; startsHere: boolean }[];
+
+  async function answer(eventId: string, response: "oui" | "non") {
+    const { error } = await supabase.from("event_attendees").update({ response }).eq("event_id", eventId).eq("user_id", meId);
+    if (error) return toast(error.message, "error");
+    toast(response === "oui" ? "C'est noté, tu viens" : "C'est noté, tu ne viens pas");
+    load();
+  }
+
+  async function freeSlot() {
+    if (!free) return;
+    setBusy(true);
+    const { error } = await supabase.from("work_blocks").delete().eq("user_id", meId).eq("mission_id", free.mission_id).eq("starts_at", free.starts_at);
+    setBusy(false);
+    setFree(null);
+    if (error) return toast(error.message, "error");
+    toast("Créneau libéré");
+    load();
+  }
+
+  const now = new Date();
+  const itemsOfDay = (d: Date) => items.filter((it) => sameDay(new Date(it.starts_at), d));
+
+  return (
+    <>
+      {hasFeed === false && (
+        <Card className="flex flex-col gap-2 p-4 lg:flex-row lg:items-center">
+          <p className="flex-1 text-[15px]">
+            Ajoute ton emploi du temps pour voir tes cours ici. Le bureau verra seulement si tu es disponible, jamais le détail.
+          </p>
+          <Link href="/compte" className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink px-4 text-[15px] font-bold text-white">
+            Ajouter mon calendrier
+          </Link>
+        </Card>
+      )}
+
+      {invites.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <SectionTitle>Invitations</SectionTitle>
+          {invites.map((x) => (
+            <Card key={x.event_id} className="flex flex-col gap-2.5 p-4 lg:flex-row lg:items-center">
+              <div className="flex-1">
+                <p className="text-[16px] font-bold">{x.events.title}</p>
+                <p className="text-[14px] text-muted">
+                  {longDay(x.events.starts_at)}, {hourLabel(x.events.starts_at)} à {hourLabel(x.events.ends_at)}
+                  {x.events.place ? `, ${x.events.place}` : ""}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={() => answer(x.event_id, "oui")}>Je viens</Button>
+                <Button variant="secondary" onClick={() => answer(x.event_id, "non")}>
+                  Je ne viens pas
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Trajets des missions, alignés sur les jours */}
+      <Card className="overflow-x-auto p-3 lg:p-4">
+        <div className="min-w-[620px]">
+          <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] items-end gap-y-1.5">
+            <span />
+            {days.map((d, i) => (
+              <span key={i} className={cn("pb-1 text-center text-[13px] font-semibold", sameDay(d, now) ? "text-ink" : "text-muted")}>
+                <span className={cn("inline-flex min-w-[52px] justify-center rounded-full px-2 py-0.5", sameDay(d, now) && "bg-ink text-white")}>
+                  {DAY_SHORT[i]} {d.getDate()}
+                </span>
+              </span>
+            ))}
+            {routes.length === 0 && <p className="col-span-8 py-2 text-center text-[14px] text-muted">Aucune mission à rendre cette semaine.</p>}
+            {routes.map(({ m, start, end, endsHere, startsHere }) => (
+              <RouteRow key={m.id} m={m} start={start} end={end} endsHere={endsHere} startsHere={startsHere} />
+            ))}
+          </div>
+
+          {/* Grille horaire (ordinateur) */}
+          <div className="relative mt-3 hidden lg:block">
+            <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))]" style={{ gridTemplateRows: `repeat(${HOURS.length * 2}, ${ROW}px)` }}>
+              {HOURS.map((h, i) => (
+                <span key={h} className="-translate-y-2 pr-2 text-right text-[12px] text-muted" style={{ gridColumn: 1, gridRow: `${i * 2 + 1} / span 2` }}>
+                  {h}h
+                </span>
+              ))}
+              {days.map((d, di) =>
+                HOURS.map((h, hi) => {
+                  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h);
+                  return (
+                    <button
+                      key={`${di}-${h}`}
+                      type="button"
+                      aria-label={`Réserver ${DAY_SHORT[di]} ${h}h`}
+                      onClick={() => setReserve({ start })}
+                      className="border-l border-t border-rule hover:bg-accent-soft"
+                      style={{ gridColumn: di + 2, gridRow: `${hi * 2 + 1} / span 2` }}
+                    />
+                  );
+                })
+              )}
+              {items.map((it, i) => {
+                const s = new Date(it.starts_at);
+                const e = new Date(it.ends_at);
+                const di = dayIndex(monday, s);
+                const rows = slotRows(s, e);
+                if (di < 0 || di > 6 || !rows) return null;
+                return (
+                  <WeekBlock key={i} it={it} style={{ gridColumn: di + 2, gridRow: `${rows.start} / ${rows.end}` }} onFree={() => setFree(it)} />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Liste par jour (téléphone) */}
+      <div className="flex flex-col gap-3 lg:hidden">
+        <div className="flex gap-1 overflow-x-auto">
+          {days.map((d, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-pressed={day === i}
+              onClick={() => setDay(i)}
+              className={cn("flex min-h-12 min-w-[48px] flex-1 flex-col items-center justify-center rounded-md text-[13px] font-semibold", day === i ? "bg-ink text-white" : "bg-white text-ink shadow-card")}
+            >
+              <span>{DAY_SHORT[i]}</span>
+              <span className="text-[15px] font-bold">{d.getDate()}</span>
+            </button>
+          ))}
+        </div>
+        <Card className="flex flex-col p-4">
+          <h2 className="pb-2 text-[17px] font-bold">{longDay(days[day].toISOString())}</h2>
+          {itemsOfDay(days[day]).length === 0 && <p className="text-[15px] text-muted">Rien de prévu.</p>}
+          {itemsOfDay(days[day]).map((it, i) => (
+            <button
+              key={i}
+              type="button"
+              disabled={it.kind !== "creneau"}
+              onClick={() => setFree(it)}
+              className="flex min-h-12 items-center gap-3 border-t border-rule py-2 text-left first:border-t-0"
+            >
+              <span className="w-[92px] shrink-0 text-[14px] text-muted">
+                {hourLabel(it.starts_at)} – {hourLabel(it.ends_at)}
+              </span>
+              <span aria-hidden="true" className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: it.kind === "cours" ? "#C9D0DD" : it.kind === "evenement" ? "#14213D" : it.color ?? "#2F5BEA" }} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-bold">{it.title}</span>
+                <span className="block text-[13px] text-muted">{it.kind === "cours" ? "Cours" : it.kind === "evenement" ? "Événement" : "Créneau réservé, touche pour le libérer"}</span>
+              </span>
+            </button>
+          ))}
+          {myMissions.length > 0 && (
+            <Button variant="secondary" className="mt-3" onClick={() => setReserve({ start: new Date(days[day].getFullYear(), days[day].getMonth(), days[day].getDate(), 18) })}>
+              Réserver un créneau ce jour-là
+            </Button>
+          )}
+        </Card>
+      </div>
+
+      <ReserveSheet target={reserve} missions={myMissions} onClose={() => setReserve(null)} onDone={load} />
+      <ConfirmSheet
+        open={!!free}
+        title="Libérer ce créneau ?"
+        message={free ? `${free.title}, ${shortDay(free.starts_at)} de ${hourLabel(free.starts_at)} à ${hourLabel(free.ends_at)}.` : ""}
+        confirmLabel="Libérer le créneau"
+        busy={busy}
+        onClose={() => setFree(null)}
+        onConfirm={freeSlot}
+      />
+    </>
+  );
+}
+
+function RouteRow({ m, start, end, endsHere, startsHere }: { m: any; start: number; end: number; endsHere: boolean; startsHere: boolean }) {
+  const o = useOrg();
+  const color = o.colorOf(m);
+  const late = m.due_at && new Date(m.due_at) < new Date();
+  return (
+    <>
+      <span aria-hidden="true" />
+      <Link
+        href={`/org/${o.org.id}/mission/${m.id}`}
+        className="relative flex h-7 items-center"
+        style={{ gridColumn: `${start + 2} / ${end + 3}` }}
+        title={m.title}
+      >
+        <span
+          aria-hidden="true"
+          className={cn("absolute inset-x-1 top-1/2 h-1 -translate-y-1/2", !startsHere && "rounded-l-none", "rounded-full")}
+          style={{ background: late ? "#D62839" : color }}
+        />
+        <span className="relative z-10 ml-2 truncate rounded bg-white px-1.5 text-[13px] font-bold">{m.title}</span>
+        {endsHere && (
+          <span
+            aria-hidden="true"
+            className="absolute right-1 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-[3px] bg-white"
+            style={{ borderColor: late ? "#D62839" : color }}
+          />
+        )}
+      </Link>
+    </>
+  );
+}
+
+function WeekBlock({ it, style, onFree }: { it: Item; style: React.CSSProperties; onFree: () => void }) {
+  const base = "z-10 m-px overflow-hidden rounded px-1.5 py-0.5 text-left text-[12px] leading-tight";
+  if (it.kind === "cours")
+    return (
+      <div className={cn(base, "pointer-events-none bg-[#E3E7EF] text-[#3B4560]")} style={style}>
+        <strong className="block truncate font-semibold">{it.title}</strong>
+        {hourLabel(it.starts_at)}
+      </div>
+    );
+  if (it.kind === "evenement")
+    return (
+      <div className={cn(base, "pointer-events-none bg-ink text-white")} style={style}>
+        <strong className="block truncate">{it.title}</strong>
+        {hourLabel(it.starts_at)}
+      </div>
+    );
+  return (
+    <button type="button" onClick={onFree} className={cn(base, "text-white")} style={{ ...style, background: it.color ?? "#2F5BEA" }} aria-label={`${it.title}, libérer ce créneau`}>
+      <strong className="block truncate">{it.title}</strong>
+      Créneau réservé
+    </button>
+  );
+}
+
+function ReserveSheet({ target, missions, onClose, onDone }: { target: null | { start: Date }; missions: any[]; onClose: () => void; onDone: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [mission, setMission] = useState("");
+  const [time, setTime] = useState("18:00");
+  const [hours, setHours] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!target) return;
+    setMission(missions[0]?.id ?? "");
+    setTime(`${String(target.start.getHours()).padStart(2, "0")}:00`);
+    setHours(1);
+    setError(null);
+  }, [target, missions]);
+
+  async function save() {
+    if (!target || !mission) return setError("Choisis la mission.");
+    const [h, mi] = time.split(":").map(Number);
+    const start = new Date(target.start.getFullYear(), target.start.getMonth(), target.start.getDate(), h, mi);
+    setBusy(true);
+    const { error } = await supabase.from("work_blocks").insert({ user_id: o.me.id, mission_id: mission, starts_at: start.toISOString(), ends_at: addHours(start, hours).toISOString() });
+    setBusy(false);
+    if (error) return setError(error.message);
+    toast("Créneau réservé");
+    onDone();
+    onClose();
+  }
+
+  return (
+    <Sheet open={!!target} onClose={onClose} title={target ? `Réserver un créneau, ${longDay(target.start.toISOString())}` : ""}>
+      {missions.length === 0 ? (
+        <p className="text-[15px] text-muted">Aucune mission en cours à qui réserver du temps.</p>
+      ) : (
+        <div className="flex flex-col gap-3.5">
+          <p className="text-[14px] text-muted">Le créneau apparaît dans ta semaine. Pour le bureau, tu seras simplement occupé.</p>
+          <Field label="Pour quelle mission">
+            <select className={inputClass} value={mission} onChange={(e) => setMission(e.target.value)}>
+              {missions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Début">
+              <input type="time" step={1800} className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
+            </Field>
+            <Field label="Durée">
+              <select className={inputClass} value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+                {[0.5, 1, 1.5, 2, 3, 4].map((x) => (
+                  <option key={x} value={x}>
+                    {x < 1 ? "30 min" : `${String(x).replace(".5", "h30").replace(/^(\d)$/, "$1h")}`}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <ErrorText error={error} />
+          <Button onClick={save} disabled={busy}>
+            {busy ? "Réservation…" : "Réserver le créneau"}
+          </Button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+// =====================================================================
+// Agenda de l'équipe
+// =====================================================================
+
+type Slot = { slot_start: string; free_count: number; busy_count: number; unknown_count: number };
+
+function TeamAgenda({ monday }: { monday: Date }) {
+  const o = useOrg();
+  const supabase = useMemo(() => createClient(), []);
+  const days = weekDays(monday);
+
+  // Groupes possibles : le bureau voit tout le monde, un respo voit ses pôles.
+  const groups = useMemo(() => {
+    const list: { id: string; label: string; users: string[] }[] = [];
+    const visiblePoles = o.isStaff ? o.poles : o.poles.filter((p) => o.respoPoles.includes(p.id));
+    if (o.isStaff) {
+      list.push({ id: "all", label: "Tout le monde", users: o.members.map((m) => m.user_id) });
+      list.push({ id: "bureau", label: "Le bureau", users: o.members.filter((m) => m.role !== "membre").map((m) => m.user_id) });
+    }
+    for (const p of visiblePoles) list.push({ id: p.id, label: `Pôle ${p.name}`, users: o.poleMembers.filter((pm) => pm.pole_id === p.id).map((pm) => pm.user_id) });
+    return list;
+  }, [o.isStaff, o.poles, o.respoPoles, o.members, o.poleMembers]);
+
+  const [group, setGroup] = useState(groups[0]?.id ?? "");
+  const [picked, setPicked] = useState<string[]>(groups[0]?.users ?? []);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Date | null>(null);
+  const [events, setEvents] = useState<any[]>([]);
+
+  const pool = groups.find((g) => g.id === group)?.users ?? [];
+  const pickGroup = (id: string) => {
+    setGroup(id);
+    setPicked(groups.find((g) => g.id === id)?.users ?? []);
+  };
+
+  const load = useCallback(async () => {
+    setError(null);
+    if (picked.length === 0) return setSlots([]);
+    const { data, error } = await supabase.rpc("team_availability", {
+      p_org: o.org.id,
+      p_users: picked,
+      p_from: monday.toISOString(),
+      p_to: addDays(monday, 7).toISOString(),
+      p_minutes: 60,
+    });
+    if (error) return setError(error.message);
+    setSlots((data ?? []) as Slot[]);
+  }, [supabase, o.org.id, picked, monday]);
+
+  const loadEvents = useCallback(async () => {
+    const { data } = await supabase
+      .from("events")
+      .select("id, title, place, starts_at, ends_at, event_attendees(user_id, response)")
+      .eq("org_id", o.org.id)
+      .gte("ends_at", new Date().toISOString())
+      .order("starts_at")
+      .limit(10);
+    setEvents(data ?? []);
+  }, [supabase, o.org.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
+
+  const slotAt = (d: Date, h: number) => {
+    const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h).getTime();
+    return slots.find((s) => new Date(s.slot_start).getTime() === t);
+  };
+  const total = picked.length;
+
+  // Meilleurs créneaux de deux heures : le moins de personnes occupées, en ignorant le passé.
+  const best = useMemo(() => {
+    const out: { start: Date; free: number; unknown: number }[] = [];
+    for (const d of days)
+      for (const h of HOURS.slice(0, -1)) {
+        const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h);
+        if (start < new Date()) continue;
+        const a = slotAt(d, h);
+        const b = slotAt(d, h + 1);
+        if (!a || !b) continue;
+        out.push({ start, free: Math.min(a.free_count, b.free_count), unknown: Math.max(a.unknown_count, b.unknown_count) });
+      }
+    return out.sort((x, y) => y.free - x.free || x.start.getTime() - y.start.getTime()).slice(0, 3);
+  }, [slots, monday]);
+
+  const shade = (s?: Slot) => {
+    if (!s || total === 0) return { bg: "#FFFFFF", fg: "#56607A" };
+    const known = s.free_count + s.busy_count;
+    if (known === 0) return { bg: "#F4F6FA", fg: "#56607A" };
+    const r = s.free_count / total;
+    if (r >= 0.75) return { bg: "#14213D", fg: "#FFFFFF" };
+    if (r >= 0.5) return { bg: "#3D5287", fg: "#FFFFFF" };
+    if (r >= 0.25) return { bg: "#AEB9D3", fg: "#14213D" };
+    return { bg: "#E6EAF2", fg: "#14213D" };
+  };
+
+  return (
+    <>
+      <Card className="flex flex-col gap-3 p-4">
+        <h2 className="text-[17px] font-bold">Avec qui ?</h2>
+        <div className="flex flex-wrap gap-2">
+          {groups.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={group === g.id}
+              onClick={() => pickGroup(g.id)}
+              className={cn("min-h-11 rounded-full px-4 text-[14px] font-bold", group === g.id ? "bg-ink text-white" : "bg-paper text-ink hover:bg-ink-muted")}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {pool.map((uid) => {
+            const p = o.profileById[uid];
+            if (!p) return null;
+            const on = picked.includes(uid);
+            return (
+              <button
+                key={uid}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setPicked((list) => (on ? list.filter((x) => x !== uid) : [...list, uid]))}
+                className={cn("flex min-h-10 items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-[13px] font-semibold", on ? "border-ink bg-white" : "border-rule bg-paper text-muted line-through")}
+              >
+                <Avatar person={p} size={26} />
+                {personName(p)}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[13px] text-muted">Tu vois seulement qui est disponible ou occupé, jamais le contenu des agendas.</p>
+      </Card>
+
+      <ErrorText error={error} />
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
+        <Card className="min-w-0 flex-1 overflow-x-auto p-3 lg:p-4">
+          <div className="min-w-[560px]">
+            <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-1">
+              <span />
+              {days.map((d, i) => (
+                <span key={i} className="pb-1 text-center text-[13px] font-semibold text-muted">
+                  {DAY_SHORT[i]} {d.getDate()}
+                </span>
+              ))}
+              {HOURS.map((h) => (
+                <Row key={h}>
+                  <span className="pr-1 text-right text-[12px] leading-9 text-muted">{h}h</span>
+                  {days.map((d, di) => {
+                    const s = slotAt(d, h);
+                    const c = shade(s);
+                    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h);
+                    return (
+                      <button
+                        key={di}
+                        type="button"
+                        onClick={() => setOpen(start)}
+                        aria-label={`${DAY_SHORT[di]} ${h}h : ${s ? `${s.free_count} disponibles sur ${total}` : "pas d'information"}`}
+                        className="h-9 rounded text-[13px] font-bold transition-transform hover:scale-[1.04]"
+                        style={{ background: c.bg, color: c.fg }}
+                      >
+                        {s && s.free_count + s.busy_count > 0 ? s.free_count : ""}
+                      </button>
+                    );
+                  })}
+                </Row>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] text-muted">
+              <span>Disponibles sur {total} :</span>
+              {[
+                ["#E6EAF2", "moins d'un quart"],
+                ["#AEB9D3", "un quart"],
+                ["#3D5287", "la moitié"],
+                ["#14213D", "trois quarts ou plus"],
+              ].map(([bg, label]) => (
+                <span key={label} className="flex items-center gap-1.5">
+                  <span className="h-3 w-5 rounded-sm" style={{ background: bg }} />
+                  {label}
+                </span>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <aside className="flex flex-col gap-3 lg:w-[300px] lg:shrink-0">
+          <Card className="flex flex-col gap-2 p-4">
+            <h2 className="text-[17px] font-bold">Meilleurs créneaux de 2 h</h2>
+            {best.length === 0 && <p className="text-[14px] text-muted">Pas encore assez d'agendas renseignés cette semaine.</p>}
+            {best.map((b) => (
+              <button key={b.start.toISOString()} type="button" onClick={() => setOpen(b.start)} className="flex min-h-12 items-center justify-between gap-2 border-t border-rule text-left first:border-t-0">
+                <span className="text-[15px] font-bold">
+                  {shortDay(b.start.toISOString())}, {hourLabel(b.start.toISOString())} – {hourLabel(addHours(b.start, 2).toISOString())}
+                </span>
+                <span className="text-[13px] text-muted">
+                  {b.free}/{total} dispo
+                </span>
+              </button>
+            ))}
+          </Card>
+          <Card className="flex flex-col gap-2 p-4">
+            <h2 className="text-[17px] font-bold">Événements à venir</h2>
+            {events.length === 0 && <p className="text-[14px] text-muted">Aucun événement prévu.</p>}
+            {events.map((e) => {
+              const att = e.event_attendees ?? [];
+              const yes = att.filter((a: any) => a.response === "oui").length;
+              const no = att.filter((a: any) => a.response === "non").length;
+              return (
+                <div key={e.id} className="border-t border-rule pt-2 first:border-t-0 first:pt-0">
+                  <p className="text-[15px] font-bold">{e.title}</p>
+                  <p className="text-[13px] text-muted">
+                    {shortDay(e.starts_at)}, {hourLabel(e.starts_at)}
+                    {e.place ? `, ${e.place}` : ""}
+                  </p>
+                  {att.length > 0 && (
+                    <p className="text-[13px] text-muted">
+                      {yes} viennent, {no} ne viennent pas, {att.length - yes - no} sans réponse
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </Card>
+        </aside>
+      </div>
+
+      <SlotSheet
+        start={open}
+        users={picked}
+        onClose={() => setOpen(null)}
+        onCreated={() => {
+          load();
+          loadEvents();
+        }}
+      />
+    </>
+  );
+}
+
+function Row({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
+}
+
+function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; users: string[]; onClose: () => void; onCreated: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [minutes, setMinutes] = useState(60);
+  const [people, setPeople] = useState<{ user_id: string; full_name: string; status: string }[]>([]);
+  const [title, setTitle] = useState("");
+  const [place, setPlace] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!start) return;
+    setMinutes(60);
+    setTitle("");
+    setPlace("");
+    setError(null);
+  }, [start]);
+
+  useEffect(() => {
+    if (!start || users.length === 0) return setPeople([]);
+    (async () => {
+      const { data, error } = await supabase.rpc("slot_people", {
+        p_org: o.org.id,
+        p_users: users,
+        p_start: start.toISOString(),
+        p_end: new Date(start.getTime() + minutes * 60000).toISOString(),
+      });
+      if (error) return setError(error.message);
+      setPeople(data ?? []);
+    })();
+  }, [start, minutes, users, supabase, o.org.id]);
+
+  const end = start ? new Date(start.getTime() + minutes * 60000) : null;
+  const byStatus = (s: string) => people.filter((p) => p.status === s);
+  const dur = minutes % 60 ? `${Math.floor(minutes / 60)}h30` : `${minutes / 60}h`;
+
+  async function create() {
+    if (!start || !end) return;
+    if (!title.trim()) return setError("Donne un nom à l'événement.");
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.rpc("create_event", {
+      p_org: o.org.id,
+      p_title: title,
+      p_start: start.toISOString(),
+      p_end: end.toISOString(),
+      p_users: users,
+      p_place: place || null,
+    });
+    setBusy(false);
+    if (error) return setError(error.message);
+    toast(`Événement créé. ${plural(users.length, "personne invitée", "personnes invitées")}.`);
+    onCreated();
+    onClose();
+  }
+
+  const group = (label: string, list: typeof people, tone: string) =>
+    list.length > 0 && (
+      <div className="flex flex-col gap-1">
+        <span className={cn("text-[13px] font-semibold", tone)}>
+          {label} ({list.length})
+        </span>
+        <p className="text-[14px]">{list.map((p) => p.full_name).join(", ")}</p>
+      </div>
+    );
+
+  return (
+    <Sheet open={!!start} onClose={onClose} title={start ? `${longDay(start.toISOString())}, ${hourLabel(start.toISOString())} – ${hourLabel(end!.toISOString())}` : ""}>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-3">
+          <span className="text-[14px] font-semibold text-muted">Durée</span>
+          <Button variant="secondary" aria-label="Raccourcir" disabled={minutes <= 30} onClick={() => setMinutes((m) => m - 30)}>
+            −
+          </Button>
+          <span className="min-w-[48px] text-center text-[16px] font-bold">{dur}</span>
+          <Button variant="secondary" aria-label="Allonger" disabled={minutes >= 360} onClick={() => setMinutes((m) => m + 30)}>
+            +
+          </Button>
+        </div>
+        {group("Disponibles", byStatus("disponible"), "text-done")}
+        {group("Occupés", byStatus("occupe"), "text-late")}
+        {group("Agenda non renseigné", byStatus("inconnu"), "text-muted")}
+        {o.isStaff ? (
+          <div className="flex flex-col gap-3 border-t border-rule pt-4">
+            <Field label="Nom de l'événement">
+              <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Réunion de pôle" />
+            </Field>
+            <Field label="Lieu (facultatif)">
+              <input className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Salle N16" />
+            </Field>
+            <ErrorText error={error} />
+            <Button onClick={create} disabled={busy || users.length === 0}>
+              {busy ? "Création…" : `Créer et inviter ${plural(users.length, "personne", "personnes")}`}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <ErrorText error={error} />
+            <p className="text-[13px] text-muted">Seul le bureau peut créer un événement. Partage ce créneau avec lui.</p>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

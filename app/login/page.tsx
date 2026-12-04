@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Button, ErrorText, Field, cn, inputClass } from "@/components/ui";
 
 type Step = "choix" | "code";
 
@@ -72,88 +73,82 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 px-6 py-12">
-      <div className="text-center">
-        <img src="/icon.svg" alt="" className="mx-auto mb-4 h-16 w-16" />
-        <h1 className="text-3xl font-bold tracking-tight">Hermes</h1>
-        <p className="mt-2 text-sm text-slate-500">Les missions de ton asso, au bon endroit, au bon moment.</p>
-      </div>
-
-      {step === "choix" && (
-        <div className="flex flex-col gap-4">
-          <button
-            onClick={google}
-            className="flex h-12 items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white font-medium text-slate-800 shadow-sm active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          >
-            <GoogleLogo /> Continuer avec Google
-          </button>
-
-          <div className="flex items-center gap-3 text-xs text-slate-400">
-            <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" /> ou avec ton adresse ISEP
-            <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-          </div>
-
-          <form onSubmit={sendCode} className="flex flex-col gap-3">
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              inputMode="email"
-              placeholder="prenom.nom@eleve.isep.fr"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="h-12 rounded-xl border border-slate-300 bg-white px-4 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
-            />
-            <button
-              disabled={loading}
-              className="h-12 rounded-xl bg-indigo-600 font-medium text-white shadow-sm active:scale-[0.98] disabled:opacity-60"
-            >
-              {loading ? "Envoi…" : "Recevoir un code par e-mail"}
-            </button>
-          </form>
+    <main className="flex min-h-dvh flex-col bg-paper">
+      <header className="bg-ink px-6 pb-10 pt-[max(env(safe-area-inset-top),2.5rem)] text-white">
+        <div className="mx-auto max-w-sm">
+          <span className="font-display text-[56px] leading-none">Hermes</span>
+          <p className="mt-3 text-[16px] text-ink-muted">Les missions de ton asso : qui fait quoi, pour quand, et ce qui est validé.</p>
         </div>
-      )}
+      </header>
 
-      {step === "code" && (
-        <form onSubmit={verify} className="flex flex-col gap-3">
-          <p className="text-center text-sm text-slate-600 dark:text-slate-300">
-            Code envoyé à <strong>{email}</strong>. Pense à regarder les indésirables.
-          </p>
-          <input
-            required
-            autoFocus
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]*"
-            maxLength={10}
-            placeholder="Code reçu"
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            className="h-14 rounded-xl border border-slate-300 bg-white px-4 text-center text-2xl tracking-[0.4em] outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
-          />
-          <button
-            disabled={loading || code.length < 6}
-            className="h-12 rounded-xl bg-indigo-600 font-medium text-white shadow-sm active:scale-[0.98] disabled:opacity-60"
-          >
-            {loading ? "Vérification…" : "Se connecter"}
-          </button>
-          <div className="flex justify-between text-sm">
-            <button type="button" onClick={() => setStep("choix")} className="text-slate-500">
-              Changer d'adresse
-            </button>
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-4 px-6 py-8">
+        {step === "choix" && (
+          <>
             <button
               type="button"
-              disabled={cooldown > 0 || loading}
-              onClick={() => sendCode()}
-              className="text-indigo-600 disabled:text-slate-400"
+              onClick={google}
+              className="flex min-h-12 items-center justify-center gap-3 rounded-md border-2 border-ink bg-white text-[16px] font-bold hover:bg-paper"
             >
-              {cooldown > 0 ? `Renvoyer (${cooldown}s)` : "Renvoyer le code"}
+              <GoogleLogo /> Continuer avec Google
             </button>
-          </div>
-        </form>
-      )}
+            <div className="flex items-center gap-3 text-[13px] text-muted">
+              <span className="h-px flex-1 bg-rule" /> ou avec ton adresse e-mail
+              <span className="h-px flex-1 bg-rule" />
+            </div>
+            <form onSubmit={sendCode} className="flex flex-col gap-3">
+              <Field label="Adresse e-mail">
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="ton.adresse@exemple.fr"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={inputClass}
+                />
+              </Field>
+              <Button type="submit" disabled={loading}>
+                {loading ? "Envoi…" : "Recevoir un code par e-mail"}
+              </Button>
+            </form>
+          </>
+        )}
 
-      {error && <p className="rounded-lg bg-red-50 p-3 text-center text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+        {step === "code" && (
+          <form onSubmit={verify} className="flex flex-col gap-3">
+            <p className="text-[15px]">
+              Code envoyé à <strong>{email}</strong>. S'il n'arrive pas, regarde dans les indésirables.
+            </p>
+            <Field label="Code reçu">
+              <input
+                required
+                autoFocus
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={10}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                className={cn(inputClass, "h-14 text-center text-[24px] font-bold tracking-[0.4em]")}
+              />
+            </Field>
+            <Button type="submit" disabled={loading || code.length < 6}>
+              {loading ? "Vérification…" : "Se connecter"}
+            </Button>
+            <div className="flex justify-between">
+              <Button variant="link" onClick={() => setStep("choix")}>
+                Changer d'adresse
+              </Button>
+              <Button variant="link" disabled={cooldown > 0 || loading} onClick={() => sendCode()}>
+                {cooldown > 0 ? `Renvoyer dans ${cooldown} s` : "Renvoyer le code"}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        <ErrorText error={error} />
+      </div>
     </main>
   );
 }

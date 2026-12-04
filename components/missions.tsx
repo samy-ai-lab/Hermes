@@ -1,162 +1,185 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOrg } from "@/lib/org-context";
-import { personName, ROLE_LABEL } from "@/lib/format";
-import { Avatar, Button, DueBadge, ErrorBox, Field, Modal, StatusBadge, cardClass, inputClass } from "@/components/ui";
+import { useToast } from "@/components/providers";
+import { Route } from "@/components/route";
+import { Avatar, Button, Card, Chip, ErrorText, Field, LinkButton, Sheet, StatusChip, cn, inputClass } from "@/components/ui";
+import { daysLeft, dueText, isLate, longDay, personName, shortDay, toLocalInput } from "@/lib/format";
 
-export function MissionCard({
-  mission,
-  draggable = false,
-  onAssign,
-  compact = false,
-}: {
-  mission: any;
-  draggable?: boolean;
-  onAssign?: (m: any) => void;
-  compact?: boolean;
-}) {
-  const { org, poles, assigneesOf, missions } = useOrg();
-  const pole = poles.find((p) => p.id === mission.pole_id);
-  const people = assigneesOf(mission.id);
-  const subs = missions.filter((m) => m.parent_id === mission.id);
-  const doneSubs = subs.filter((m) => m.status === "valide").length;
-  const parent = mission.parent_id ? missions.find((m) => m.id === mission.parent_id) : null;
-
-  return (
-    <div
-      draggable={draggable}
-      onDragStart={(e) => {
-        e.dataTransfer.setData("text/plain", mission.id);
-        e.dataTransfer.effectAllowed = "move";
-      }}
-      className={`${cardClass} flex flex-col gap-2 p-3 ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <Link href={`/org/${org.id}/mission/${mission.id}`} className="font-medium leading-snug hover:underline">
-          {mission.priority === "haute" && <span title="Priorité haute">🔥 </span>}
-          {mission.title}
-        </Link>
-        <StatusBadge status={mission.status} />
-      </div>
-      {parent && !compact && <p className="text-xs text-slate-500">↳ {parent.title}</p>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <DueBadge mission={mission} />
-        {mission.target_type === "pole" && pole && (
-          <span className="rounded-full px-2 py-0.5 text-xs font-medium text-white" style={{ background: pole.color }}>
-            {pole.name}
-          </span>
-        )}
-        {subs.length > 0 && (
-          <span className="text-xs text-slate-500">
-            {doneSubs}/{subs.length} sous-missions
-          </span>
-        )}
-      </div>
-      {subs.length > 0 && (
-        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-          <div className="h-full bg-emerald-500 transition-all" style={{ width: `${(doneSubs / subs.length) * 100}%` }} />
-        </div>
-      )}
-      <div className="flex items-center justify-between">
-        <div className="flex -space-x-2">
-          {people.slice(0, 5).map((p) => (
-            <span key={p.id} className="rounded-full ring-2 ring-white dark:ring-slate-900">
-              <Avatar person={p} size={24} />
-            </span>
-          ))}
-          {people.length === 0 && <span className="text-xs text-slate-400">Personne assignée</span>}
-        </div>
-        {onAssign && (
-          <button
-            onClick={() => onAssign(mission)}
-            className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
-          >
-            Attribuer →
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Cibles possibles pour une mission selon les droits de l'utilisateur. */
-export function useTargets(mission: any) {
-  const { isStaff, poles, members, poleMembers, respoPoles } = useOrg();
-  return useMemo(() => {
-    if (!mission) return { poles: [] as any[], people: [] as any[] };
-    const isRoot = !mission.parent_id;
-    // Sous-mission (ou mission de pôle gérée par un respo) : membres du pôle.
-    if (mission.pole_id && (!isRoot || !isStaff)) {
-      const people = poleMembers
-        .filter((pm) => pm.pole_id === mission.pole_id)
-        .map((pm) => ({ ...pm.profiles, poleRole: pm.role }))
-        .filter((p) => p.id);
-      return { poles: [], people: isRoot ? [] : people };
-    }
-    if (isStaff) {
-      return {
-        poles: isRoot ? poles : [],
-        people: members.map((m) => ({ ...m.profiles, orgRole: m.role })).filter((p) => p.id),
-      };
-    }
-    if (!isRoot && respoPoles.includes(mission.pole_id)) {
-      return {
-        poles: [],
-        people: poleMembers.filter((pm) => pm.pole_id === mission.pole_id).map((pm) => pm.profiles),
-      };
-    }
-    return { poles: [], people: [] };
-  }, [mission, isStaff, poles, members, poleMembers, respoPoles]);
-}
+// ---------- Actions ----------
 
 export async function assignMission(missionId: string, target: { pole?: string; user?: string }) {
   const supabase = createClient();
-  const { error } = await supabase.rpc("assign_mission", {
-    p_mission: missionId,
-    p_pole: target.pole ?? null,
-    p_user: target.user ?? null,
-  });
+  const { error } = await supabase.rpc("assign_mission", { p_mission: missionId, p_pole: target.pole ?? null, p_user: target.user ?? null });
   return error?.message ?? null;
 }
 
-export function AssignModal({ mission, onClose }: { mission: any | null; onClose: () => void }) {
-  const { reload } = useOrg();
-  const targets = useTargets(mission);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [q, setQ] = useState("");
+export async function reassignMission(missionId: string, userId: string) {
+  const supabase = createClient();
+  const { error } = await supabase.rpc("reassign_mission", { p_mission: missionId, p_user: userId });
+  return error?.message ?? null;
+}
 
-  async function go(target: { pole?: string; user?: string }) {
+// ---------- Cartes ----------
+
+/** Carte de liste : jours restants à gauche, titre, trajet, dates. */
+export function MissionRow({ mission, userId, showPeople = false }: { mission: any; userId?: string; showPeople?: boolean }) {
+  const o = useOrg();
+  const from = o.assignedAt(mission.id, userId);
+  const n = daysLeft(mission.due_at);
+  const late = isLate(mission);
+  const pole = o.poles.find((p) => p.id === mission.pole_id);
+  const parent = mission.parent_id ? o.missionById[mission.parent_id] : null;
+  const people = o.assigneesOf(mission.id);
+  const children = o.childrenOf(mission.id);
+  const showChip = ["rendu", "a_revoir", "valide"].includes(mission.status) || (children.length > 0 && !mission.parent_id);
+
+  let big = "—";
+  let small = "sans date";
+  if (n !== null) {
+    if (late) {
+      big = String(Math.max(1, -n));
+      small = -n <= 1 ? "j de retard" : "j de retard";
+    } else if (n === 0) {
+      big = "0";
+      small = "aujourd'hui";
+    } else {
+      big = String(n);
+      small = n > 1 ? "jours" : "jour";
+    }
+  }
+
+  return (
+    <Link href={`/org/${o.org.id}/mission/${mission.id}`} className="flex items-stretch rounded-md bg-white shadow-card transition-shadow hover:shadow-lift">
+      <span className="flex w-[68px] shrink-0 flex-col items-center justify-center border-r-2 border-dashed border-rule leading-none">
+        <span className={cn("font-display text-[32px]", late && "text-late")}>{big}</span>
+        <span className={cn("mt-1 text-center text-[12px] font-semibold", late ? "text-late" : "text-muted")}>{small}</span>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-2 px-3.5 py-3">
+        <span className="flex items-start justify-between gap-2">
+          <span className="min-w-0">
+            <span className="block text-[17px] font-bold leading-tight">{mission.title}</span>
+            {parent && <span className="mt-0.5 block truncate text-[13px] text-muted">Pour {parent.title}</span>}
+            {!parent && mission.target_type === "pole" && pole && <span className="mt-0.5 block text-[13px] text-muted">Pôle {pole.name}</span>}
+          </span>
+          {showChip && <StatusChip mission={mission} children={children} />}
+        </span>
+        <Route color={o.colorOf(mission)} from={from} mission={mission} />
+        <span className="flex items-center justify-between gap-2 text-[13px] text-muted">
+          <span>Confiée {from ? shortDay(from) : ""}</span>
+          {showPeople && people.length > 0 ? (
+            <span className="flex -space-x-1.5">
+              {people.slice(0, 4).map((p) => (
+                <span key={p.id} className="rounded-full ring-2 ring-white">
+                  <Avatar person={p} size={22} />
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="font-semibold text-ink">{mission.due_at ? shortDay(mission.due_at) : "Sans échéance"}</span>
+          )}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** Mission en retard ou à revoir : en grand, avec une seule action. */
+export function UrgentMissionCard({ mission }: { mission: any }) {
+  const o = useOrg();
+  const parent = mission.parent_id ? o.missionById[mission.parent_id] : null;
+  const reviewer = parent ? "Ton respo" : o.profileById[mission.created_by] ? personName(o.profileById[mission.created_by]) : "Le bureau";
+  const revoir = mission.status === "a_revoir";
+  return (
+    <Card className="flex flex-col gap-2.5 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-[20px] font-bold leading-tight">{mission.title}</h2>
+        <StatusChip mission={mission} />
+      </div>
+      <p className="text-[15px] text-muted">
+        {revoir
+          ? "Une correction a été demandée. Lis le commentaire avant de rendre à nouveau."
+          : `À rendre depuis ${longDay(mission.due_at)}. ${reviewer} attend ton rendu.`}
+      </p>
+      <LinkButton href={`/org/${o.org.id}/mission/${mission.id}`}>{revoir ? "Voir la correction" : "Rendre la mission"}</LinkButton>
+    </Card>
+  );
+}
+
+// ---------- Confier ou réattribuer ----------
+
+export function useTargets(mission: any) {
+  const o = useOrg();
+  return useMemo(() => {
+    if (!mission) return { poles: [] as any[], people: [] as any[] };
+    const isRoot = !mission.parent_id;
+    const polePeople = (poleId: string) =>
+      o.poleMembers
+        .filter((pm) => pm.pole_id === poleId && pm.profiles)
+        .map((pm) => ({ ...pm.profiles, note: pm.role === "respo" ? "Respo" : "" }));
+    if (!isRoot) return { poles: [], people: polePeople(mission.pole_id) };
+    if (o.isStaff) {
+      return {
+        poles: o.poles,
+        people: o.members
+          .filter((m) => m.profiles)
+          .map((m) => {
+            const myPoles = o.poleMembers.filter((pm) => pm.user_id === m.user_id).map((pm) => o.poles.find((p) => p.id === pm.pole_id)?.name).filter(Boolean);
+            return { ...m.profiles, note: myPoles.join(", ") || (m.role !== "membre" ? "Bureau" : "") };
+          }),
+      };
+    }
+    return { poles: [], people: [] };
+  }, [mission, o.isStaff, o.poles, o.members, o.poleMembers]);
+}
+
+export function AssignSheet({ mission, onClose }: { mission: any | null; onClose: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const targets = useTargets(mission);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const reassign = !!mission && o.assigneesOf(mission.id).length > 0 && !(mission.target_type === "pole" && !mission.parent_id && !o.isStaff);
+
+  useEffect(() => {
+    setError(null);
+    setQ("");
+  }, [mission?.id]);
+
+  async function go(target: { pole?: string; user?: string }, label: string) {
     if (!mission) return;
     setBusy(true);
     setError(null);
-    const err = await assignMission(mission.id, target);
+    const err = target.user && reassign ? await reassignMission(mission.id, target.user) : await assignMission(mission.id, target);
     setBusy(false);
     if (err) return setError(err);
-    await reload();
+    await o.reload();
+    toast(reassign ? `Mission réattribuée à ${label}` : `Mission confiée à ${label}`);
     onClose();
   }
 
-  const people = targets.people.filter((p: any) => personName(p).toLowerCase().includes(q.toLowerCase()));
+  const people = targets.people.filter((p: any) => personName(p).toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
-    <Modal open={!!mission} onClose={onClose} title={`Attribuer « ${mission?.title ?? ""} »`}>
+    <Sheet open={!!mission} onClose={onClose} title={`${reassign ? "Réattribuer" : "Confier"} « ${mission?.title ?? ""} »`}>
       <div className="flex flex-col gap-4">
         {targets.poles.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">À un pôle (ses respos la reçoivent)</p>
+          <div className="flex flex-col gap-2">
+            <p className="text-[13px] font-semibold text-muted">À un pôle : ses respos la reçoivent et la découpent</p>
             <div className="flex flex-wrap gap-2">
               {targets.poles.map((p) => (
                 <button
                   key={p.id}
+                  type="button"
                   disabled={busy}
-                  onClick={() => go({ pole: p.id })}
-                  className="rounded-full px-3 py-1.5 text-sm font-medium text-white active:scale-95"
-                  style={{ background: p.color }}
+                  onClick={() => go({ pole: p.id }, `pôle ${p.name}`)}
+                  className="flex min-h-11 items-center gap-2 rounded-md border-2 border-ink bg-white px-3 text-[15px] font-bold hover:bg-paper"
                 >
+                  <span aria-hidden="true" className="h-2 w-6 rounded-full" style={{ background: p.color }} />
                   {p.name}
                 </button>
               ))}
@@ -164,50 +187,59 @@ export function AssignModal({ mission, onClose }: { mission: any | null; onClose
           </div>
         )}
         {targets.people.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">À une personne</p>
-            {targets.people.length > 6 && (
-              <input className={`${inputClass} mb-2`} placeholder="Rechercher…" value={q} onChange={(e) => setQ(e.target.value)} />
-            )}
-            <div className="flex flex-col gap-1">
-              {people.map((p: any) => (
-                <button
-                  key={p.id}
-                  disabled={busy}
-                  onClick={() => go({ user: p.id })}
-                  className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <Avatar person={p} size={32} />
-                  <span className="flex-1 text-sm font-medium">{personName(p)}</span>
-                  {(p.poleRole === "respo" || p.orgRole) && (
-                    <span className="text-xs text-slate-500">{ROLE_LABEL[p.poleRole === "respo" ? "respo" : p.orgRole]}</span>
-                  )}
-                </button>
-              ))}
+          <div className="flex flex-col gap-2">
+            <p className="text-[13px] font-semibold text-muted">À une personne</p>
+            {targets.people.length > 7 && <input className={inputClass} placeholder="Chercher un nom" value={q} onChange={(e) => setQ(e.target.value)} />}
+            <div className="flex flex-col">
+              {people.map((p: any) => {
+                const late = o.lateCountOf(p.id);
+                const open = o.openCountOf(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => go({ user: p.id }, personName(p))}
+                    className="flex min-h-14 items-center gap-3 border-t border-rule px-1 text-left first:border-t-0 hover:bg-paper"
+                  >
+                    <Avatar person={p} size={36} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-bold">{personName(p)}</span>
+                      <span className={cn("block text-[13px]", late ? "font-semibold text-late" : "text-muted")}>
+                        {late ? `${late} en retard` : open ? `${open} en cours` : "Disponible"}
+                        {p.note ? ` · ${p.note}` : ""}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
         {targets.poles.length === 0 && targets.people.length === 0 && (
-          <p className="text-sm text-slate-500">
-            Aucune cible possible. Pour une mission de pôle, ouvre-la et découpe-la en sous-missions.
-          </p>
+          <p className="text-[15px] text-muted">Pour une mission de pôle, ouvre-la et découpe-la en sous-missions.</p>
         )}
-        <ErrorBox error={error} />
+        <ErrorText error={error} />
       </div>
-    </Modal>
+    </Sheet>
   );
 }
 
-export function NewMissionModal({
+// ---------- Créer une mission ou une sous-mission ----------
+
+export function NewMissionSheet({
   open,
   onClose,
   parent,
+  preset,
 }: {
   open: boolean;
   onClose: () => void;
   parent?: any;
+  preset?: { pole?: string; user?: string };
 }) {
-  const { org, reload, poles, poleMembers, members, isStaff } = useOrg();
+  const o = useOrg();
+  const toast = useToast();
   const supabase = useMemo(() => createClient(), []);
   const [title, setTitle] = useState("");
   const [context, setContext] = useState("");
@@ -218,22 +250,23 @@ export function NewMissionModal({
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
   const isSub = !!parent;
-  const peopleOptions = isSub
-    ? poleMembers.filter((pm) => pm.pole_id === parent.pole_id).map((pm) => pm.profiles).filter(Boolean)
-    : members.map((m) => m.profiles).filter(Boolean);
 
-  function reset() {
+  useEffect(() => {
+    if (!open) return;
     setTitle("");
     setContext("");
     setExpected("");
     setUrl("");
-    setDue("");
+    setDue(parent?.due_at ? toLocalInput(parent.due_at) : "");
     setPriority("normale");
-    setTarget("");
+    setTarget(preset?.pole ? `pole:${preset.pole}` : preset?.user ? `user:${preset.user}` : "");
     setError(null);
-  }
+  }, [open, parent?.id, parent?.due_at, preset?.pole, preset?.user]);
+
+  const people = isSub
+    ? o.poleMembers.filter((pm) => pm.pole_id === parent.pole_id).map((pm) => pm.profiles).filter(Boolean)
+    : o.members.map((m) => m.profiles).filter(Boolean);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -243,13 +276,13 @@ export function NewMissionModal({
     const { data, error } = await supabase
       .from("missions")
       .insert({
-        org_id: org.id,
+        org_id: o.org.id,
         parent_id: parent?.id ?? null,
         title: title.trim(),
         context: context.trim() || null,
         expected: expected.trim() || null,
-        deliverable_url: url.trim() || (parent?.deliverable_url ?? null),
-        due_at: due ? new Date(due).toISOString() : parent?.due_at ?? null,
+        deliverable_url: url.trim() || parent?.deliverable_url || null,
+        due_at: due ? new Date(due).toISOString() : null,
         priority,
         target_type: "person",
       })
@@ -257,39 +290,41 @@ export function NewMissionModal({
       .single();
     if (error || !data) {
       setBusy(false);
-      return setError(error?.message ?? "Création impossible");
+      return setError(error?.message ?? "La mission n'a pas pu être créée.");
     }
+    let label = "";
     if (target) {
       const [kind, id] = target.split(":");
       const err = await assignMission(data.id, kind === "pole" ? { pole: id } : { user: id });
       if (err) {
         setBusy(false);
-        await reload();
-        return setError(`Mission créée, mais attribution impossible : ${err}`);
+        await o.reload();
+        return setError(`Mission créée, mais pas confiée : ${err}`);
       }
+      label = kind === "pole" ? `au pôle ${o.poles.find((p) => p.id === id)?.name ?? ""}` : `à ${personName(o.profileById[id])}`;
     }
     setBusy(false);
-    await reload();
-    reset();
+    await o.reload();
+    toast(label ? `Mission créée et confiée ${label}` : "Mission créée");
     onClose();
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={isSub ? `Sous-mission de « ${parent.title} »` : "Nouvelle mission"}>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <Field label="Titre *">
-          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Faire le logo du gala" autoFocus />
+    <Sheet open={open} onClose={onClose} title={isSub ? `Sous-mission de « ${parent.title} »` : "Nouvelle mission"}>
+      <form onSubmit={submit} className="flex flex-col gap-3.5">
+        <Field label="Titre">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Faire le logo du gala" />
         </Field>
-        <Field label="Contexte (ce qu'on vous donne)">
-          <textarea className={inputClass} rows={3} value={context} onChange={(e) => setContext(e.target.value)} />
+        <Field label="Contexte : ce qu'on vous donne">
+          <textarea className={cn(inputClass, "min-h-24 py-2.5")} value={context} onChange={(e) => setContext(e.target.value)} />
         </Field>
-        <Field label="Livrable attendu (ce qu'on attend en retour)">
-          <textarea className={inputClass} rows={2} value={expected} onChange={(e) => setExpected(e.target.value)} />
+        <Field label="Livrable attendu : ce qu'on attend en retour">
+          <textarea className={cn(inputClass, "min-h-20 py-2.5")} value={expected} onChange={(e) => setExpected(e.target.value)} />
         </Field>
-        <Field label="Où déposer le résultat (lien Drive)">
+        <Field label="Où déposer le résultat (lien du dossier)">
           <input className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={parent?.deliverable_url || "https://drive.google.com/…"} />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <Field label="Échéance">
             <input type="datetime-local" className={inputClass} value={due} onChange={(e) => setDue(e.target.value)} />
           </Field>
@@ -297,16 +332,16 @@ export function NewMissionModal({
             <select className={inputClass} value={priority} onChange={(e) => setPriority(e.target.value)}>
               <option value="basse">Basse</option>
               <option value="normale">Normale</option>
-              <option value="haute">Haute 🔥</option>
+              <option value="haute">Haute</option>
             </select>
           </Field>
         </div>
-        <Field label="Attribuer tout de suite (facultatif)">
+        <Field label="Confier à">
           <select className={inputClass} value={target} onChange={(e) => setTarget(e.target.value)}>
-            <option value="">Plus tard (glisser-déposer)</option>
-            {!isSub && isStaff && poles.length > 0 && (
+            <option value="">Plus tard</option>
+            {!isSub && o.isStaff && o.poles.length > 0 && (
               <optgroup label="Pôles">
-                {poles.map((p) => (
+                {o.poles.map((p) => (
                   <option key={p.id} value={`pole:${p.id}`}>
                     Pôle {p.name}
                   </option>
@@ -314,7 +349,7 @@ export function NewMissionModal({
               </optgroup>
             )}
             <optgroup label="Personnes">
-              {peopleOptions.map((p: any) => (
+              {people.map((p: any) => (
                 <option key={p.id} value={`user:${p.id}`}>
                   {personName(p)}
                 </option>
@@ -322,11 +357,191 @@ export function NewMissionModal({
             </optgroup>
           </select>
         </Field>
-        <ErrorBox error={error} />
-        <Button type="submit" disabled={busy} className="h-12">
+        <ErrorText error={error} />
+        <Button type="submit" disabled={busy}>
           {busy ? "Création…" : isSub ? "Créer la sous-mission" : "Créer la mission"}
         </Button>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
+
+// ---------- Modifier une mission ----------
+
+export function EditMissionSheet({ mission, open, onClose }: { mission: any; open: boolean; onClose: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [f, setF] = useState({ title: "", context: "", expected: "", url: "", due: "", priority: "normale" });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open || !mission) return;
+    setF({
+      title: mission.title ?? "",
+      context: mission.context ?? "",
+      expected: mission.expected ?? "",
+      url: mission.deliverable_url ?? "",
+      due: toLocalInput(mission.due_at),
+      priority: mission.priority ?? "normale",
+    });
+    setError(null);
+  }, [open, mission]);
+
+  const set = (k: keyof typeof f) => (e: any) => setF((s) => ({ ...s, [k]: e.target.value }));
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!f.title.trim()) return setError("Le titre ne peut pas être vide.");
+    setBusy(true);
+    const { error } = await supabase
+      .from("missions")
+      .update({
+        title: f.title.trim(),
+        context: f.context.trim() || null,
+        expected: f.expected.trim() || null,
+        deliverable_url: f.url.trim() || null,
+        due_at: f.due ? new Date(f.due).toISOString() : null,
+        priority: f.priority,
+      })
+      .eq("id", mission.id);
+    setBusy(false);
+    if (error) return setError(error.message);
+    await o.reload();
+    toast(toLocalInput(mission.due_at) !== f.due ? "Mission modifiée. Les personnes concernées sont prévenues." : "Mission modifiée");
+    onClose();
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Modifier la mission">
+      <form onSubmit={save} className="flex flex-col gap-3.5">
+        <Field label="Titre">
+          <input className={inputClass} value={f.title} onChange={set("title")} />
+        </Field>
+        <Field label="Contexte">
+          <textarea className={cn(inputClass, "min-h-24 py-2.5")} value={f.context} onChange={set("context")} />
+        </Field>
+        <Field label="Livrable attendu">
+          <textarea className={cn(inputClass, "min-h-20 py-2.5")} value={f.expected} onChange={set("expected")} />
+        </Field>
+        <Field label="Où déposer le résultat">
+          <input className={inputClass} value={f.url} onChange={set("url")} />
+        </Field>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <Field label="Échéance" hint="Si tu la changes, les personnes assignées sont prévenues.">
+            <input type="datetime-local" className={inputClass} value={f.due} onChange={set("due")} />
+          </Field>
+          <Field label="Priorité">
+            <select className={inputClass} value={f.priority} onChange={set("priority")}>
+              <option value="basse">Basse</option>
+              <option value="normale">Normale</option>
+              <option value="haute">Haute</option>
+            </select>
+          </Field>
+        </div>
+        <ErrorText error={error} />
+        <Button type="submit" disabled={busy}>
+          {busy ? "Enregistrement…" : "Enregistrer les modifications"}
+        </Button>
+      </form>
+    </Sheet>
+  );
+}
+
+// ---------- Proposer un découpage (IA) ----------
+
+type Suggestion = { keep: boolean; title: string; description: string; due: string };
+
+export function AiSplitSheet({ mission, open, onClose }: { mission: any; open: boolean; onClose: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [items, setItems] = useState<Suggestion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setItems(null);
+    setError(null);
+    (async () => {
+      const res = await fetch("/api/ai/split", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ missionId: mission.id }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) return setError(json.error ?? "La proposition n'a pas pu être générée.");
+      setItems(
+        (json.suggestions ?? []).map((s: any) => ({
+          keep: true,
+          title: String(s.title ?? ""),
+          description: String(s.description ?? ""),
+          due: s.due ? String(s.due).slice(0, 10) : "",
+        }))
+      );
+    })();
+  }, [open, mission?.id]);
+
+  const update = (i: number, patch: Partial<Suggestion>) => setItems((list) => (list ?? []).map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const kept = (items ?? []).filter((s) => s.keep && s.title.trim());
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    for (const s of kept) {
+      const { error } = await supabase.from("missions").insert({
+        org_id: o.org.id,
+        parent_id: mission.id,
+        title: s.title.trim(),
+        context: s.description.trim() || null,
+        due_at: s.due ? new Date(`${s.due}T18:00`).toISOString() : mission.due_at,
+        deliverable_url: mission.deliverable_url,
+        target_type: "person",
+      });
+      if (error) {
+        setBusy(false);
+        await o.reload();
+        return setError(error.message);
+      }
+    }
+    setBusy(false);
+    await o.reload();
+    toast(`${kept.length} sous-missions créées. Il reste à les confier.`);
+    onClose();
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Proposition de découpage" wide>
+      <div className="flex flex-col gap-4">
+        {!items && !error && <p className="animate-pulse text-[15px] text-muted">Préparation de la proposition…</p>}
+        <ErrorText error={error} />
+        {items && (
+          <>
+            <p className="text-[14px] text-muted">Modifie, décoche ou complète avant de créer. Rien n'est créé sans ta confirmation.</p>
+            <div className="flex flex-col gap-3">
+              {items.map((s, i) => (
+                <div key={i} className={cn("flex gap-3 rounded-md border border-rule p-3", !s.keep && "opacity-60")}>
+                  <input
+                    type="checkbox"
+                    checked={s.keep}
+                    onChange={(e) => update(i, { keep: e.target.checked })}
+                    aria-label={`Garder ${s.title || "cette sous-mission"}`}
+                    className="mt-3 h-5 w-5 shrink-0 accent-[#14213D]"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <input className={inputClass} value={s.title} onChange={(e) => update(i, { title: e.target.value })} aria-label="Titre" />
+                    <textarea className={cn(inputClass, "min-h-16 py-2")} value={s.description} onChange={(e) => update(i, { description: e.target.value })} aria-label="Description" />
+                    <input type="date" className={cn(inputClass, "sm:max-w-[200px]")} value={s.due} onChange={(e) => update(i, { due: e.target.value })} aria-label="Échéance" />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <Button onClick={create} disabled={busy || kept.length === 0}>
+              {busy ? "Création…" : `Créer ${kept.length} sous-mission${kept.length > 1 ? "s" : ""}`}
+            </Button>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+export { Chip };

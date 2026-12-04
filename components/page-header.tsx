@@ -1,0 +1,61 @@
+"use client";
+
+import Link from "next/link";
+import { Icon } from "@/components/ui";
+
+/**
+ * En-tête d'écran. Sur téléphone : bandeau bleu nuit (prolonge la barre du haut).
+ * Sur ordinateur : titre sur le fond de page.
+ */
+export function PageHeader({
+  title,
+  subtitle,
+  action,
+  back,
+  desktopTitle,
+  desktopSubtitle,
+}: {
+  title: string;
+  subtitle?: React.ReactNode;
+  action?: React.ReactNode;
+  back?: { href: string; label: string };
+  desktopTitle?: string;
+  desktopSubtitle?: React.ReactNode;
+}) {
+  return (
+    <>
+      <header className="bg-ink px-4 pb-4 pt-1 text-white lg:hidden">
+        {back && (
+          <Link href={back.href} className="-ml-1 mb-1 flex min-h-11 w-fit items-center gap-1 text-[14px] font-semibold text-ink-muted">
+            <Icon name="back" size={18} />
+            {back.label}
+          </Link>
+        )}
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-[34px]">{title}</h1>
+            {subtitle && <p className="mt-1.5 text-[15px] text-ink-muted">{subtitle}</p>}
+          </div>
+          {action && <div className="shrink-0">{action}</div>}
+        </div>
+      </header>
+      <header className="hidden items-end justify-between gap-4 px-8 pb-5 pt-7 lg:flex">
+        <div className="min-w-0">
+          {back && (
+            <Link href={back.href} className="mb-2 inline-block text-[14px] font-semibold text-muted underline underline-offset-2">
+              {back.label}
+            </Link>
+          )}
+          <h1 className="font-display text-[38px]">{desktopTitle ?? title}</h1>
+          {(desktopSubtitle ?? subtitle) && <p className="mt-2 text-[16px] text-muted">{desktopSubtitle ?? subtitle}</p>}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
+      </header>
+    </>
+  );
+}
+
+/** Contenu d'écran, avec les marges du système. */
+export function PageBody({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <div className={`flex flex-col gap-3 px-4 pb-6 pt-3.5 lg:gap-4 lg:px-8 lg:pt-0 ${className}`}>{children}</div>;
+}

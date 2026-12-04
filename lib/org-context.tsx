@@ -2,18 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { isOpen } from "@/lib/format";
+import { PALETTE, isLate, isOpen } from "@/lib/format";
 
 type OrgData = {
   loading: boolean;
   error: string | null;
   me: any;
   org: any;
-  members: any[]; // org_members + profile
+  members: any[]; // org_members + profiles
   poles: any[];
-  poleMembers: any[]; // pole_members + profile
+  poleMembers: any[]; // pole_members + profiles
   missions: any[];
-  assignees: any[]; // { mission_id, user_id }
+  assignees: any[]; // { mission_id, user_id, created_at }
   role: string | null; // president | bureau | membre (super admin => president)
   isSuper: boolean;
   isStaff: boolean;
@@ -21,9 +21,15 @@ type OrgData = {
   respoPoles: string[];
   isRespo: boolean;
   profileById: Record<string, any>;
+  missionById: Record<string, any>;
   assigneesOf: (missionId: string) => any[];
+  childrenOf: (missionId: string) => any[];
+  assignedAt: (missionId: string, userId?: string) => string | null;
   openCountOf: (userId: string) => number;
+  lateCountOf: (userId: string) => number;
   canManage: (m: any) => boolean;
+  canReview: (m: any) => boolean;
+  colorOf: (m: any) => string;
   reload: () => Promise<void>;
 };
 
@@ -54,16 +60,13 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
     const [meRes, orgRes, membersRes, polesRes, missionsRes] = await Promise.all([
       supabase.from("profiles").select("*").eq("id", user.id).single(),
       supabase.from("organizations").select("*").eq("id", orgId).single(),
-      supabase
-        .from("org_members")
-        .select("id, user_id, role, profiles(id, full_name, email, avatar_url)")
-        .eq("org_id", orgId),
+      supabase.from("org_members").select("id, user_id, role, profiles(id, full_name, email, avatar_url)").eq("org_id", orgId),
       supabase.from("poles").select("*").eq("org_id", orgId).order("position").order("created_at"),
       supabase.from("missions").select("*").eq("org_id", orgId).order("created_at", { ascending: false }),
     ]);
 
     if (orgRes.error) {
-      setState((s) => ({ ...s, loading: false, error: "Asso introuvable ou accès refusé." }));
+      setState((s) => ({ ...s, loading: false, error: "Cette asso est introuvable, ou tu n'en fais pas partie." }));
       return;
     }
 
@@ -71,15 +74,16 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
     const missionIds = (missionsRes.data ?? []).map((m: any) => m.id);
     const [pmRes, aRes] = await Promise.all([
       poleIds.length
-        ? supabase
-            .from("pole_members")
-            .select("id, pole_id, user_id, role, profiles(id, full_name, email, avatar_url)")
-            .in("pole_id", poleIds)
+        ? supabase.from("pole_members").select("id, pole_id, user_id, role, profiles(id, full_name, email, avatar_url)").in("pole_id", poleIds)
         : Promise.resolve({ data: [] as any[] }),
       missionIds.length
-        ? supabase.from("mission_assignees").select("mission_id, user_id").in("mission_id", missionIds)
+        ? supabase.from("mission_assignees").select("mission_id, user_id, created_at").in("mission_id", missionIds)
         : Promise.resolve({ data: [] as any[] }),
     ]);
+
+    try {
+      localStorage.setItem("hermes-last-org", orgId);
+    } catch {}
 
     setState({
       loading: false,
@@ -98,15 +102,19 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
     reload();
   }, [reload]);
 
-  // Rafraîchit quand une mission change (temps réel).
+  // Temps réel : les missions et leurs attributions se mettent à jour sans recharger.
   useEffect(() => {
+    let timer: any;
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => reload(), 250);
+    };
     const channel = supabase
       .channel(`org-${orgId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "missions", filter: `org_id=eq.${orgId}` }, () =>
-        reload()
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "missions", filter: `org_id=eq.${orgId}` }, soon)
       .subscribe();
     return () => {
+      clearTimeout(timer);
       supabase.removeChannel(channel);
     };
   }, [orgId, reload, supabase]);
@@ -118,9 +126,7 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
     const role = isSuper ? "president" : myMembership?.role ?? null;
     const isPresident = role === "president";
     const isStaff = role === "president" || role === "bureau";
-    const respoPoles = state.poleMembers
-      .filter((pm) => pm.user_id === meId && pm.role === "respo")
-      .map((pm) => pm.pole_id);
+    const respoPoles = state.poleMembers.filter((pm) => pm.user_id === meId && pm.role === "respo").map((pm) => pm.pole_id);
 
     const profileById: Record<string, any> = {};
     for (const m of state.members) if (m.profiles) profileById[m.user_id] = m.profiles;
@@ -128,7 +134,17 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
     if (state.me) profileById[state.me.id] = state.me;
 
     const missionById: Record<string, any> = {};
-    for (const m of state.missions) missionById[m.id] = m;
+    state.missions.forEach((m, i) => {
+      missionById[m.id] = m;
+    });
+    const byMission: Record<string, any[]> = {};
+    for (const a of state.assignees) (byMission[a.mission_id] ??= []).push(a);
+    const children: Record<string, any[]> = {};
+    for (const m of state.missions) if (m.parent_id) (children[m.parent_id] ??= []).push(m);
+    for (const k of Object.keys(children)) children[k].sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+    // Travail personnel : on ne compte pas les missions de pôle elles-mêmes (elles se découpent).
+    const isWork = (m: any) => m && !(m.target_type === "pole" && !m.parent_id);
 
     return {
       ...state,
@@ -139,19 +155,36 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
       respoPoles,
       isRespo: respoPoles.length > 0,
       profileById,
-      assigneesOf: (missionId: string) =>
-        state.assignees
-          .filter((a) => a.mission_id === missionId)
-          .map((a) => profileById[a.user_id] ?? { id: a.user_id, full_name: "Membre" }),
-      openCountOf: (userId: string) =>
-        state.assignees.filter((a) => a.user_id === userId && missionById[a.mission_id] && isOpen(missionById[a.mission_id].status))
-          .length,
-      canManage: (m: any) => isStaff || (!!m?.pole_id && respoPoles.includes(m.pole_id)),
+      missionById,
+      assigneesOf: (missionId) =>
+        (byMission[missionId] ?? []).map((a) => profileById[a.user_id] ?? { id: a.user_id, full_name: "Membre" }),
+      childrenOf: (missionId) => children[missionId] ?? [],
+      assignedAt: (missionId, userId) => {
+        const list = byMission[missionId] ?? [];
+        const a = userId ? list.find((x) => x.user_id === userId) : list.slice().sort((x, y) => x.created_at.localeCompare(y.created_at))[0];
+        return a?.created_at ?? missionById[missionId]?.created_at ?? null;
+      },
+      openCountOf: (userId) =>
+        state.assignees.filter((a) => a.user_id === userId && isWork(missionById[a.mission_id]) && isOpen(missionById[a.mission_id].status)).length,
+      lateCountOf: (userId) =>
+        state.assignees.filter((a) => a.user_id === userId && isWork(missionById[a.mission_id]) && isLate(missionById[a.mission_id])).length,
+      canManage: (m) => isStaff || (!!m?.pole_id && respoPoles.includes(m.pole_id)),
+      canReview: (m) =>
+        !!m &&
+        m.status === "rendu" &&
+        (isStaff || (!!m.parent_id && !!m.pole_id && respoPoles.includes(m.pole_id)) || (!m.parent_id && m.created_by === meId)),
+      colorOf: (m) => m?.color || PALETTE[Math.abs(hashId(m?.id ?? "")) % PALETTE.length],
       reload,
     };
   }, [state, reload]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+function hashId(s: string) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
 }
 
 export function useOrg() {

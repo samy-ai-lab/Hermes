@@ -4,10 +4,22 @@
 - **Icône** : une seule icône SVG en V1. Des PNG 192/512 seront ajoutés en phase 6 (certains Android les exigent pour l'installation).
 - **Garde-fous** : les droits sur les missions sont vérifiés par des triggers SQL en plus des règles RLS (un membre ne peut que passer sa mission en cours ou la rendre ; un respo n'assigne que des membres de son pôle).
 - **Build non testé localement** : le code a été écrit sans accès réseau pour installer les paquets ; la première compilation a lieu sur Vercel.
-- **Glisser-déposer natif HTML5** plutôt que dnd-kit (aucune dépendance en plus). Sur téléphone, le bouton « Attribuer » remplace le glisser-déposer.
 - **Typage non bloquant** (`ignoreBuildErrors`) : le code a été écrit sans pouvoir installer les paquets ; à retirer après une première vérification `npx tsc --noEmit` en local.
 - **Logique métier en fonctions SQL** (`assign_mission`, `submit_mission`, `review_mission`, `close_mission`, `invite_member`, `create_org`) : droits et notifications gérés au même endroit, côté base.
 - **Règle de lecture des missions** basée sur les champs de la ligne (et non une recherche par id), sinon une mission tout juste créée n'apparaît pas dans la réponse.
 - **Push** : la base appelle `/api/push` (extension pg_net) à chaque notification créée ; l'adresse et le secret sont dans la table `app_config` (inaccessible aux utilisateurs). Les abonnements expirés sont supprimés automatiquement.
 - **Relances** : fonction SQL `send_reminders()` lancée toutes les heures par pg_cron, envoi entre 9 h et 20 h (Paris), doublons évités par `reminders_sent`. Ce passage horaire garde aussi le projet Supabase gratuit actif.
 - **Fichiers rendus** : bucket privé `livrables`, chemin `<mission_id>/<fichier>`, 20 Mo max ; seules les personnes assignées déposent, ceux qui voient la mission lisent (liens signés d'1 h).
+
+## V2
+
+- **Glisser-déposer avec dnd-kit** (remplace le HTML5 natif de la V1) : fonctionne à la souris, au doigt (appui de 180 ms) et au clavier. Sur téléphone, le bouton « Confier » reste la voie principale.
+- **Animations avec motion**, désactivées si le système demande moins d'animations (`MotionConfig reducedMotion="user"`).
+- **Lecteur iCal maison** (`lib/ical.ts`) plutôt que node-ical : pas de dépendance, testé hors ligne (fuseaux, heure d'été, récurrences hebdomadaires, exceptions, occurrences déplacées). Récurrences gérées : DAILY, WEEKLY (BYDAY), MONTHLY (jour du mois) ; les autres ne donnent que la première occurrence.
+- **Lecture des calendriers protégée** (`lib/safe-fetch.ts`) : https seulement, adresses privées refusées même après redirection, 8 s et 2 Mo au maximum, 5 calendriers par personne.
+- **Confidentialité des agendas** : les cours (avec titre) ne sont lisibles que par leur propriétaire ; le bureau et les respos passent par `team_availability` et `slot_people`, qui ne renvoient que disponible, occupé ou non renseigné. Un respo ne voit que les membres de ses pôles.
+- **Synchronisation toutes les 2 heures** par pg_cron (`request_calendar_sync`), en plus du bouton « Mettre à jour maintenant ». Fenêtre importée : 7 jours en arrière, 60 jours en avant.
+- **Export iCal par lien secret** (`/api/calendar/feed/<jeton>.ics`) : le jeton de 64 caractères fait office de mot de passe ; « Créer un nouveau lien » invalide l'ancien.
+- **Découpage par IA** : désactivé par défaut, 20 propositions par asso et par jour (`consume_ai_quota`), rien n'est créé sans confirmation. Le texte de la mission est envoyé comme donnée, avec consigne de ne suivre aucune instruction qu'il contiendrait.
+- **Réattribution** par `reassign_mission` : refusée pour une mission rendue ou validée ; seule une personne du bureau peut réattribuer une mission principale.
+- **Écran d'arrivée** : l'organigramme pour le bureau et les respos sur ordinateur, « Mes missions » sinon. Avec une seule asso, l'accueil y mène directement (le lien « Changer d'asso » garde l'accès à la liste).

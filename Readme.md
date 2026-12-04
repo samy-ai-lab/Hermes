@@ -3,24 +3,29 @@
 Gestion des missions pour les assos : bureau → respos → membres.
 Next.js + Supabase + Vercel. Plan complet : voir le document « plan-appli-gestion-equipe » du Projet Claude.
 
-**État : V1**
-- Connexion par code e-mail (et Google, une fois configuré), super admin, assos, pôles, rôles, invitations.
-- Missions : création, glisser-déposer (ou bouton « Attribuer » sur téléphone), délégation par les respos en sous-missions, rendu par lien ou fichier, validation / à revoir, clôture avec les noms de qui a fait et qui a vérifié.
-- Notifications dans l'appli et **push sur téléphone** (appli installée), **relances automatiques** J-2, jour J et retard (9 h – 20 h).
-- **Bilan** pour le bureau : charge par personne, membres sans mission, retards, historique « qui a fait quoi ».
+**État : V2**
+- Interface refaite : téléphone avec 4 onglets (Missions, Agenda, Équipe, Bilan), ordinateur avec barre latérale (Organigramme, Missions, Agenda, Bilan, Réglages).
+- Missions : confier, rendre (lien ou fichier), valider, demander une correction, clôturer, **réattribuer**, **modifier** (les personnes sont prévenues si l'échéance change), trajet de chaque mission de la date confiée à l'échéance.
+- **Organigramme avec glisser-déposer** (ordinateur) : déposer une mission sur un pôle ou une personne, la redéposer ailleurs pour la réattribuer.
+- **Agenda** : « Ma semaine » avec les cours importés depuis un lien iCal, les créneaux réservés pour ses missions et les événements ; **agenda de l'équipe** (le bureau et les respos voient qui est disponible, jamais le détail), création d'événements avec invitations.
+- **Export iCal** des échéances vers l'agenda du téléphone, **préférences de notification**, page **Mon compte**.
+- **Découpage par IA** des missions de pôle (facultatif, à activer dans les réglages de l'asso).
+- Toujours là : push sur téléphone, relances automatiques J-2, jour J et retard, bilan « qui a fait quoi ».
 
-**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`.
+**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`.
 
-**Configuration des push** (une fois, après `0004_v1.sql`) :
+**Configuration des push et des calendriers** (une fois, après les migrations) :
 ```sql
 insert into app_config (key, value) values
   ('push_url', 'https://<ton-adresse>.vercel.app/api/push'),
-  ('push_secret', '<même valeur que PUSH_WEBHOOK_SECRET dans Vercel>')
+  ('push_secret', '<même valeur que PUSH_WEBHOOK_SECRET dans Vercel>'),
+  ('calendar_sync_url', 'https://<ton-adresse>.vercel.app/api/calendar/sync')
 on conflict (key) do update set value = excluded.value;
 ```
 Clés VAPID : `npx web-push generate-vapid-keys`, à mettre dans Vercel (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`).
+Découpage par IA (facultatif) : `ANTHROPIC_API_KEY` et `AI_MODEL` dans Vercel.
 
-À venir : découpage des missions par IA, connexion Microsoft, domaine personnalisé.
+Guide détaillé de la V2 : `GUIDE-V2.md`. Maquettes de référence : `design/maquette/`.
 
 ## Mise en route (≈ 20 min)
 

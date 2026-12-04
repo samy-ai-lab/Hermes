@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Organigramme sur ordinateur</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Archivo,system-ui,sans-serif;color:#14213D;background:#EEF1F6}
+button{font-family:inherit;cursor:pointer;color:#14213D}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 820px; background: #EEF1F6">
+<aside aria-label="Menu" style="flex: 1 1 240px; max-width: 264px; background: #14213D; color: #FFFFFF; padding: 22px 16px; display: flex; flex-direction: column; gap: 6px"><span style="padding: 0 8px 10px; font-size: 28px; line-height: 1; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">Hermes</span><button style="display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; margin-bottom: 8px; border: 1px solid #5A6788; border-radius: 6px; background: transparent; color: #FFFFFF; font-size: 15px; font-weight: 700">Numéris<span style="font-size: 13px; font-weight: 500; color: #B9C2D6">Changer d'asso</span></button><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 700; color: #FFFFFF; background: #27365F">Organigramme</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Missions</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Agenda</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Bilan</a><a href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; text-decoration: none; font-size: 15px; font-weight: 500; color: #D5DBEA; background: transparent">Réglages</a><h2 style="margin: 16px 8px 4px; font-size: 15px; font-weight: 700">À confier</h2>
+<button style="min-height: 44px; border: 0; border-radius: 6px; background: #FFFFFF; color: #14213D; font-size: 15px; font-weight: 700">Nouvelle mission</button>
+<div style="min-height: 52px; border: 2px dashed #5A6788; border-radius: 6px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 12px; font-size: 13px; color: #B9C2D6">Affiche du gala, en déplacement</div>
+<sc-for list="{{ tray }}" as="c" hint-placeholder-count="2">
+<article style="background: #FFFFFF; color: #14213D; border-radius: 6px; padding: 9px 12px; display: flex; flex-direction: column; gap: 2px">
+<strong style="font-size: 15px; font-weight: 700">{{ c.t }}</strong>
+<span style="font-size: 13px; color: #56607A">{{ c.d }}</span>
+</article>
+</sc-for><div style="margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid #33426B"><span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex: none; color: #FFFFFF; background: #FFFFFF; color: #14213D">SA</span><span style="flex: 1; font-size: 14px; font-weight: 600">Samy A.</span><a href="#" style="font-size: 13px; color: #D5DBEA">3 notifications</a></div></aside>
+<main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; align-items: center">
+<div style="align-self: stretch; padding-bottom: 18px">
+<h1 style="margin: 0; font-size: 38px; line-height: 1; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">Organigramme de Numéris</h1>
+<p style="margin: 8px 0 0; font-size: 16px; color: #56607A">Glisse une mission sur un pôle ou sur une personne pour la confier.</p>
+</div>
+<section aria-label="Le bureau" style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); padding: 10px 18px; display: flex; align-items: center; gap: 10px">
+<span style="font-size: 26px; padding-right: 6px; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">Le bureau</span>
+<span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex: none; color: #FFFFFF; background: #14213D">SA</span>
+<span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex: none; color: #FFFFFF; background: #7B4BD6">CM</span>
+<span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex: none; color: #FFFFFF; background: #1E9E6A">RT</span>
+</section>
+<div aria-hidden="true" style="width: 2px; height: 20px; background: #14213D"></div>
+<div aria-hidden="true" style="width: 67.4%; height: 2px; background: #14213D"></div>
+<div style="align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+<sc-for list="{{ poles }}" as="p" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; align-items: center">
+<div aria-hidden="true" style="width: 2px; height: 18px; background: #14213D"></div>
+<button style="align-self: stretch; background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); border: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; text-align: left; outline: {{ p.o }}">
+<span aria-hidden="true" style="height: 8px; border-radius: 4px; background: {{ p.c }}"></span>
+<span style="display: flex; align-items: baseline; gap: 10px"><span style="flex: 1; font-size: 30px; line-height: 1; font-family: Archivo, 'Arial Narrow', sans-serif; font-stretch: 68%; font-weight: 800; letter-spacing: -0.005em">{{ p.n }}</span><span style="font-size: 14px; color: #56607A">{{ p.s }}</span><span style="font-size: 14px; font-weight: 700; text-decoration: underline">{{ p.a }}</span></span>
+</button>
+<div aria-hidden="true" style="width: 2px; height: 18px; background: {{ p.l }}"></div>
+</div>
+</sc-for>
+</div>
+<section aria-label="Pôle Créa ouvert" style="align-self: stretch; background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD, 0 6px 16px rgba(20,33,61,0.08); padding: 18px; overflow-x: auto">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; min-width: 760px">
+<sc-for list="{{ people }}" as="m" hint-placeholder-count="4">
+<div style="border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: {{ m.zone }}">
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; flex: none; color: #FFFFFF; background: {{ m.bg }}">{{ m.i }}</span>
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 700">{{ m.n }}</span><span style="font-size: 14px; font-weight: 500; color: {{ m.sfg }}">{{ m.st }}</span></span>
+</div>
+<sc-for list="{{ m.tasks }}" as="t" hint-placeholder-count="2">
+<div style="background: #FFFFFF; border-radius: 6px; box-shadow: 0 1px 0 #C9D0DD; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 15px; font-weight: 700">{{ t.t }}</span>
+<span aria-hidden="true" style="position: relative; display: block; height: 14px"><span style="position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: #C9D0DD"></span><span style="position: absolute; left: 0; top: 5px; height: 4px; border-radius: 2px; background: {{ t.c }}; width: {{ t.p }}"></span><span style="position: absolute; left: 0; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: {{ t.c }}"></span><span style="position: absolute; right: 0; top: 2px; width: 10px; height: 10px; border-radius: 2px; background: #14213D"></span><span style="position: absolute; top: 0; left: {{ t.p }}; margin-left: -7px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; background: #FFFFFF; border: 4px solid {{ t.c }}; display: {{ t.ring }}"></span></span>
+<span style="font-size: 13px; color: {{ t.fg }}; font-weight: {{ t.w }}">{{ t.d }}</span>
+</div>
+</sc-for>
+<sc-for list="{{ m.ghost }}" as="g" hint-placeholder-count="0">
+<div style="background: #FFFFFF; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 2px #2F5BEA, 0 14px 26px rgba(20,33,61,0.22); margin: 2px 0">
+<div style="padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 2px"><strong style="font-size: 17px; font-weight: 700">{{ g.t }}</strong><span style="font-size: 14px; color: #56607A">{{ g.d }}</span></div>
+</div>
+</sc-for>
+<button style="min-height: 44px; border-radius: 6px; border: 2px dashed {{ m.db }}; background: transparent; font-size: 14px; font-weight: 600; color: {{ m.dfg }}">{{ m.drop }}</button>
+</div>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+renderVals() {
+var NAVY = '#14213D', MUT = '#56607A', RED = '#D62839', BLUE = '#2F5BEA', ORA = '#E8731A', GREEN = '#1E9E6A', VIO = '#7B4BD6', YEL = '#FFCB05';
+function t(t, p, c, d, late) { return { t: t, p: p, c: c, d: d, ring: late ? 'none' : 'block', fg: late ? RED : MUT, w: late ? '700' : '400' }; }
+function m(i, bg, n, st, late, tasks, target) { return { i: i, bg: bg, n: n, st: st, sfg: late ? RED : MUT, tasks: tasks, zone: target ? '#E4EAFB' : '#EEF1F6', ghost: target ? [{ t: 'Affiche du gala', d: 'Pour samedi 12' }] : [], drop: target ? 'Déposer ici' : 'Déposer une mission', db: target ? BLUE : '#A9B3C6', dfg: target ? NAVY : MUT }; }
+return {
+tray: [{ t: 'Devis traiteur', d: 'Pour mardi 15' }, { t: 'Relancer les sponsors', d: "Pas d'échéance" }],
+poles: [
+{ n: 'Créa', c: BLUE, s: '4 personnes', a: 'Replier', l: NAVY, o: '2px solid ' + NAVY },
+{ n: 'Com', c: GREEN, s: '5 personnes', a: 'Ouvrir', l: 'transparent', o: 'none' },
+{ n: 'Partenariats', c: ORA, s: '5 personnes', a: 'Ouvrir', l: 'transparent', o: 'none' }
+],
+people: [
+m('AL', BLUE, 'Andrea, respo', '2 missions en cours', false, [t('Logo du gala', '38%', BLUE, 'Encore 5 jours'), t('Kit réseaux à valider', '100%', RED, 'En retard', true)]),
+m('ZH', ORA, 'Zack', '1 mission en cours', false, [t('Déclinaisons couleur', '20%', GREEN, 'Encore 8 jours')], true),
+m('AM', VIO, 'Amine', '1 mission en retard', true, [t('Esquisses du logo', '45%', ORA, 'Encore 3 jours'), t('Kit réseaux sociaux', '100%', RED, 'En retard depuis jeudi', true)]),
+m('LB', GREEN, 'Léa', 'Disponible', false, [])
+]
+};
+}
+}
+</script>
+</body>
+</html>

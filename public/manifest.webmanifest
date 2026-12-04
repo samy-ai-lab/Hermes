@@ -1,14 +1,14 @@
 {
   "name": "Hermes",
   "short_name": "Hermes",
-  "description": "Les missions de ton asso, au bon endroit, au bon moment.",
+  "description": "Les missions de ton asso, suivies jusqu'au bout.",
   "id": "/",
   "start_url": "/home",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b1020",
-  "theme_color": "#4f46e5",
+  "background_color": "#eef1f6",
+  "theme_color": "#14213d",
   "lang": "fr",
   "icons": [
     {
