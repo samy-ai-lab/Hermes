@@ -167,6 +167,11 @@ export default function LoginPage() {
         )}
 
         <ErrorText error={error} />
+        <p className="pt-4 text-center text-[13px] text-muted">
+          <a href="/confidentialite" className="underline decoration-brand decoration-2 underline-offset-4">
+            Règles de confidentialité
+          </a>
+        </p>
       </div>
     </main>
   );
