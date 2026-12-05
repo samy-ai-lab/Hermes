@@ -10,9 +10,11 @@ Next.js + Supabase + Vercel. Plan complet : voir le document « plan-appli-gesti
 - **Agenda** : « Ma semaine » avec les cours importés depuis un lien iCal, les créneaux réservés pour ses missions et les événements ; **agenda de l'équipe** (le bureau et les respos voient qui est disponible, jamais le détail), création d'événements avec invitations.
 - **Export iCal** des échéances vers l'agenda du téléphone, **préférences de notification**, page **Mon compte**.
 - **Découpage par IA** des missions de pôle (facultatif, à activer dans les réglages de l'asso).
+- **Comptes libres** : chacun crée son compte (Google ou code e-mail) et demande l'asso qu'il veut rejoindre ; le super admin voit les comptes en attente dans l'administration et les ajoute.
+- **Invitations par e-mail** : le président invite une adresse, la personne reçoit un e-mail (modèle « Invite user » de Supabase, texte dans `supabase/emails/invite-user.html`).
 - Toujours là : push sur téléphone, relances automatiques J-2, jour J et retard, bilan « qui a fait quoi ».
 
-**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`.
+**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`, `0007_comptes_en_attente.sql`.
 
 **Configuration des push et des calendriers** (une fois, après les migrations) :
 ```sql

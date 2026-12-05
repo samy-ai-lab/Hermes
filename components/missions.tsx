@@ -94,7 +94,7 @@ export function UrgentMissionCard({ mission }: { mission: any }) {
   const reviewer = parent ? "Ton respo" : o.profileById[mission.created_by] ? personName(o.profileById[mission.created_by]) : "Le bureau";
   const revoir = mission.status === "a_revoir";
   return (
-    <Card className="flex flex-col gap-2.5 p-4">
+    <div className={cn("flex flex-col gap-2.5 rounded-md bg-white p-4 pt-5", revoir ? "shadow-[inset_0_4px_0_#E8A33A,0_8px_24px_rgba(20,33,61,.07)]" : "shadow-[inset_0_4px_0_#D62839,0_8px_24px_rgba(20,33,61,.07)]")}>
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-[20px] font-bold leading-tight">{mission.title}</h2>
         <StatusChip mission={mission} />
@@ -104,8 +104,8 @@ export function UrgentMissionCard({ mission }: { mission: any }) {
           ? "Une correction a été demandée. Lis le commentaire avant de rendre à nouveau."
           : `À rendre depuis ${longDay(mission.due_at)}. ${reviewer} attend ton rendu.`}
       </p>
-      <LinkButton href={`/org/${o.org.id}/mission/${mission.id}`}>{revoir ? "Voir la correction" : "Rendre la mission"}</LinkButton>
-    </Card>
+      <LinkButton href={`/org/${o.org.id}/mission/${mission.id}`} className="lg:self-start">{revoir ? "Voir la correction" : "Rendre la mission"}</LinkButton>
+    </div>
   );
 }
 

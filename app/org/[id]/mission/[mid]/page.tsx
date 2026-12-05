@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
+import { WingMark } from "@/components/brand";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { AiSplitSheet, AssignSheet, EditMissionSheet, NewMissionSheet } from "@/components/missions";
 import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, StatusChip, cn, inputClass } from "@/components/ui";
@@ -87,7 +88,7 @@ export default function MissionDetail() {
   const confiedTo = isPoleRoot ? `au pôle ${pole?.name ?? ""}` : people.length ? `à ${people.map(personName).join(", ")}` : "";
   const sentence = [
     `Confiée ${confiedTo}${creator ? ` par ${personName(creator)}` : ""} le ${longDay(mission.created_at)}.`,
-    mission.due_at ? `À rendre le ${longDay(mission.due_at)}, ${dueText(mission).toLowerCase()}.` : "Sans échéance.",
+    mission.due_at ? (isOpen(mission.status) && mission.status !== "rendu" ? `À rendre le ${longDay(mission.due_at)}, ${dueText(mission).toLowerCase()}.` : `Échéance le ${longDay(mission.due_at)}.`) : "Sans échéance.",
   ].join(" ");
 
   async function rpc(fn: string, args: Record<string, any>, ok?: string) {
@@ -190,6 +191,19 @@ export default function MissionDetail() {
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-3 lg:gap-4">
+            {mission.status === "valide" && (
+              <Card className="flex items-center gap-4 p-4">
+                <WingMark size={48} />
+                <div>
+                  <p className="font-display text-[22px]">{isPoleRoot ? "Mission clôturée" : "Mission validée"}</p>
+                  <p className="text-[14px] text-muted">
+                    {mission.validated_by && o.profileById[mission.validated_by] ? `Par ${personName(o.profileById[mission.validated_by])}` : "C'est fait"}
+                    {mission.validated_at ? `, ${formatDateTime(mission.validated_at).toLowerCase()}` : ""}. Merci pour le travail.
+                  </p>
+                </div>
+              </Card>
+            )}
+
             {lastCorrection && amAssignee && (
               <Card className="flex flex-col gap-1.5 p-4">
                 <span className="text-[13px] font-semibold text-muted">
@@ -220,14 +234,14 @@ export default function MissionDetail() {
                   <span className="text-[13px] font-semibold text-muted">Livrable attendu</span>
                   <p className="mt-1 whitespace-pre-wrap text-[15px] leading-relaxed">{mission.expected || "Pas de livrable précisé."}</p>
                   {mission.deliverable_url && (
-                    <a href={mission.deliverable_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-[15px] font-bold underline underline-offset-2">
+                    <a href={mission.deliverable_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-[15px] font-bold underline decoration-brand decoration-2 underline-offset-4">
                       Ouvrir le dossier de dépôt
                     </a>
                   )}
                 </div>
               </div>
               {parent && (
-                <Link href={`/org/${o.org.id}/mission/${parent.id}`} className="text-[14px] font-bold underline underline-offset-2">
+                <Link href={`/org/${o.org.id}/mission/${parent.id}`} className="text-[14px] font-bold underline decoration-brand decoration-2 underline-offset-4">
                   Fait partie de la mission {parent.title}
                 </Link>
               )}
@@ -255,7 +269,7 @@ export default function MissionDetail() {
                 <Field label="Lien vers ton travail">
                   <input className={inputClass} type="url" placeholder="Drive, Figma, Canva…" value={url} onChange={(e) => setUrl(e.target.value)} />
                 </Field>
-                <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-md border-2 border-ink px-4 text-[15px] font-bold hover:bg-paper">
+                <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-md border-2 border-dashed border-[#8A94AB] px-4 text-[15px] font-bold hover:border-ink hover:bg-paper">
                   <span className="truncate">{file ? file.name : "Joindre un fichier (20 Mo max)"}</span>
                   {file && (
                     <button
@@ -336,12 +350,12 @@ export default function MissionDetail() {
                   </p>
                 )}
                 {subs[0]?.url && (
-                  <a href={subs[0].url} target="_blank" rel="noreferrer" className="break-all text-[15px] font-bold underline underline-offset-2">
+                  <a href={subs[0].url} target="_blank" rel="noreferrer" className="break-all text-[15px] font-bold underline decoration-brand decoration-2 underline-offset-4">
                     {subs[0].url}
                   </a>
                 )}
                 {subs[0]?.file_path && (
-                  <button type="button" onClick={() => openFile(subs[0].file_path)} className="w-fit text-[15px] font-bold underline underline-offset-2">
+                  <button type="button" onClick={() => openFile(subs[0].file_path)} className="w-fit text-[15px] font-bold underline decoration-brand decoration-2 underline-offset-4">
                     {subs[0].file_path.split("/").pop()?.replace(/^\d+-/, "")}
                   </button>
                 )}
@@ -403,7 +417,7 @@ export default function MissionDetail() {
             </Card>
 
             {o.isStaff && (
-              <Button variant="link" className="self-start text-late" onClick={() => setConfirm("delete")}>
+              <Button variant="link" className="self-start text-late decoration-late" onClick={() => setConfirm("delete")}>
                 Supprimer la mission
               </Button>
             )}
@@ -464,7 +478,7 @@ function SubRow({ sub, canManage, onAssign }: { sub: any; canManage: boolean; on
       </span>
       <span className="flex w-[190px] items-center">
         {sub.status === "rendu" ? (
-          <Link href={`/org/${o.org.id}/mission/${sub.id}`} className="min-h-11 content-center text-[14px] font-bold underline underline-offset-2">
+          <Link href={`/org/${o.org.id}/mission/${sub.id}`} className="min-h-11 content-center text-[14px] font-bold underline decoration-brand decoration-2 underline-offset-4">
             Voir le rendu
           </Link>
         ) : sub.status === "valide" ? (

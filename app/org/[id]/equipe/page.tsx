@@ -124,10 +124,10 @@ function TeamList() {
               onClick={() => setOpen(isOpenPole ? null : p.id)}
               className="flex min-h-[60px] w-full items-center gap-3 px-4 text-left"
             >
-              <span aria-hidden="true" className="h-2 w-8 shrink-0 rounded-full" style={{ background: p.color }} />
-              <span className="flex-1 font-display text-[26px]">{p.name}</span>
-              <span className="whitespace-nowrap text-[14px] text-muted">{plural(p.people.length, "personne", "personnes")}</span>
-              <span className="text-[14px] font-bold underline underline-offset-2">{isOpenPole ? "Replier" : "Ouvrir"}</span>
+              <span aria-hidden="true" className="h-2 w-7 shrink-0 rounded-full" style={{ background: p.color }} />
+              <span className="min-w-0 flex-1 truncate font-display text-[24px]">{p.name}</span>
+              <span className="shrink-0 whitespace-nowrap text-[14px] text-muted">{p.people.length} pers.</span>
+              <span className="shrink-0 text-[14px] font-bold underline decoration-brand decoration-2 underline-offset-4">{isOpenPole ? "Replier" : "Ouvrir"}</span>
             </button>
             <AnimatePresence initial={false}>
               {isOpenPole && (
@@ -422,7 +422,7 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
 
       <DragOverlay dropAnimation={{ duration: 180, easing: "ease-out" }}>
         {activeMission ? (
-          <div className="w-[240px] rounded-md bg-white px-3.5 py-3 text-ink shadow-lift">
+          <div className="w-[240px] rotate-[-2deg] rounded-md bg-white px-3.5 py-3 text-ink shadow-lift ring-2 ring-brand">
             <strong className="block text-[16px] font-bold">{activeMission.title}</strong>
             <span className="text-[14px] text-muted">{activeMission.due_at ? `Pour ${shortDay(activeMission.due_at)}` : "Pas d'échéance"}</span>
           </div>
@@ -479,17 +479,17 @@ function PoleHeader({
       aria-expanded={open}
       onClick={onToggle}
       className={cn(
-        "flex w-full flex-col gap-2.5 rounded-md bg-white px-4 pb-3.5 pt-3 text-left shadow-card transition-all",
+        "flex w-full min-w-0 flex-col gap-2 rounded-md bg-white px-4 pb-3.5 pt-3 text-left shadow-card transition-all",
         open && "outline outline-2 outline-ink",
         ok && "outline-dashed outline-2 outline-accent",
         ok && isOver && "bg-accent-soft outline-solid"
       )}
     >
       <span aria-hidden="true" className="h-2 rounded-full" style={{ background: pole.color }} />
-      <span className="flex items-baseline gap-2.5">
-        <span className="min-w-0 flex-1 truncate font-display text-[28px]">{pole.name}</span>
-        <span className="whitespace-nowrap text-[14px] text-muted">{plural(pole.people.length, "personne", "personnes")}</span>
-        <span className="text-[14px] font-bold underline underline-offset-2">{ok ? "Déposer" : open ? "Replier" : "Ouvrir"}</span>
+      <span className="block truncate font-display text-[22px] leading-tight" title={pole.name}>{pole.name}</span>
+      <span className="flex items-center justify-between gap-2 text-[14px]">
+        <span className="truncate text-muted">{pole.people.length} pers.</span>
+        <span className={cn("shrink-0 font-bold underline decoration-2 underline-offset-4", ok ? "decoration-accent" : "decoration-brand")}>{ok ? "Déposer" : open ? "Replier" : "Ouvrir"}</span>
       </span>
     </button>
   );
@@ -570,7 +570,7 @@ function WorkCard({ mission, personId, dragging, onReassign }: { mission: any; p
             type="button"
             onPointerDown={(e: any) => e.stopPropagation()}
             onClick={() => onReassign(mission)}
-            className="text-[13px] font-semibold text-muted underline underline-offset-2 hover:text-ink"
+            className="text-[13px] font-semibold text-muted underline decoration-brand decoration-2 underline-offset-4 hover:text-ink"
           >
             Réattribuer
           </button>

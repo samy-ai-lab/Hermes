@@ -127,7 +127,7 @@ export default function Compte() {
 
   return (
     <main className="min-h-dvh bg-paper">
-      <header className="bg-ink px-5 pb-6 pt-[max(env(safe-area-inset-top),1rem)] text-white">
+      <header className="rounded-b-[32px] bg-ink px-5 pb-6 pt-[max(env(safe-area-inset-top),1rem)] text-white">
         <div className="mx-auto max-w-2xl">
           <button type="button" onClick={() => history.back()} className="flex min-h-11 items-center text-[15px] font-semibold text-ink-muted hover:text-white">
             Retour
@@ -175,7 +175,7 @@ export default function Compte() {
                   {f.last_error ? `Lecture impossible : ${f.last_error}` : f.last_synced_at ? `Mis à jour ${formatDateTime(f.last_synced_at).toLowerCase()}` : "Pas encore lu"}
                 </p>
               </div>
-              <Button variant="link" className="text-late" onClick={() => setRemoving(f)}>
+              <Button variant="link" className="text-late decoration-late" onClick={() => setRemoving(f)}>
                 Retirer
               </Button>
             </div>

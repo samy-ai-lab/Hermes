@@ -155,11 +155,11 @@ export default function Bilan() {
                   <li key={p.member.user_id} className="flex items-center gap-3">
                     <Avatar person={p.member.profiles} size={34} />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                         <span className="truncate text-[15px] font-bold">{personName(p.member.profiles)}</span>
-                        <span className={cn("shrink-0 text-[13px]", p.late ? "font-semibold text-late" : "text-muted")}>{parts.join(", ") || "Rien sur la période"}</span>
+                        <span className={cn("text-[13px]", p.late ? "font-semibold text-late" : "text-muted")}>{parts.join(", ") || "Rien sur la période"}</span>
                       </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper">
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E3E7EF]">
                         <div className="h-full rounded-full" style={{ width: `${(p.open / maxLoad) * 100}%`, background: p.late ? "#D62839" : "#14213D" }} />
                       </div>
                     </div>
@@ -200,7 +200,7 @@ export default function Bilan() {
                       <div className="min-w-0 flex-1">
                         <strong>{actor ? personName(actor) : "Quelqu'un"}</strong> {s.before}{" "}
                         {m ? (
-                          <Link href={`/org/${o.org.id}/mission/${m.id}`} className="font-bold underline underline-offset-2">
+                          <Link href={`/org/${o.org.id}/mission/${m.id}`} className="font-bold underline decoration-brand decoration-2 underline-offset-4">
                             {m.title}
                           </Link>
                         ) : (

@@ -184,7 +184,7 @@ function MyWeek({ monday }: { monday: Date }) {
             <span />
             {days.map((d, i) => (
               <span key={i} className={cn("pb-1 text-center text-[13px] font-semibold", sameDay(d, now) ? "text-ink" : "text-muted")}>
-                <span className={cn("inline-flex min-w-[52px] justify-center rounded-full px-2 py-0.5", sameDay(d, now) && "bg-ink text-white")}>
+                <span className={cn("inline-flex min-w-[52px] justify-center rounded-full px-2 py-0.5", sameDay(d, now) && "bg-brand text-ink")}>
                   {DAY_SHORT[i]} {d.getDate()}
                 </span>
               </span>
@@ -212,7 +212,7 @@ function MyWeek({ monday }: { monday: Date }) {
                       type="button"
                       aria-label={`Réserver ${DAY_SHORT[di]} ${h}h`}
                       onClick={() => setReserve({ start })}
-                      className="border-l border-t border-rule hover:bg-accent-soft"
+                      className={cn("border-l border-t border-[#E3E7EF] transition-colors hover:bg-accent-soft", sameDay(d, now) && "bg-brand-soft/40")}
                       style={{ gridColumn: di + 2, gridRow: `${hi * 2 + 1} / span 2` }}
                     />
                   );
@@ -307,14 +307,14 @@ function RouteRow({ m, start, end, endsHere, startsHere }: { m: any; start: numb
       >
         <span
           aria-hidden="true"
-          className={cn("absolute inset-x-1 top-1/2 h-1 -translate-y-1/2", !startsHere && "rounded-l-none", "rounded-full")}
+          className="absolute inset-x-1 top-1/2 h-1.5 -translate-y-1/2 rounded-full"
           style={{ background: late ? "#D62839" : color }}
         />
-        <span className="relative z-10 ml-2 truncate rounded bg-white px-1.5 text-[13px] font-bold">{m.title}</span>
+        <span className="relative z-10 ml-2 truncate rounded-full bg-white px-2 text-[13px] font-bold">{m.title}</span>
         {endsHere && (
           <span
             aria-hidden="true"
-            className="absolute right-1 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-[3px] bg-white"
+            className="absolute right-1 top-1/2 z-10 h-4 w-4 -translate-y-1/2 rounded-full border-[3px] bg-white"
             style={{ borderColor: late ? "#D62839" : color }}
           />
         )}
@@ -324,7 +324,7 @@ function RouteRow({ m, start, end, endsHere, startsHere }: { m: any; start: numb
 }
 
 function WeekBlock({ it, style, onFree }: { it: Item; style: React.CSSProperties; onFree: () => void }) {
-  const base = "z-10 m-px overflow-hidden rounded px-1.5 py-0.5 text-left text-[12px] leading-tight";
+  const base = "z-10 m-px overflow-hidden rounded-[7px] px-1.5 py-0.5 text-left text-[12px] leading-tight";
   if (it.kind === "cours")
     return (
       <div className={cn(base, "pointer-events-none bg-[#E3E7EF] text-[#3B4560]")} style={style}>
@@ -582,7 +582,7 @@ function TeamAgenda({ monday }: { monday: Date }) {
                         type="button"
                         onClick={() => setOpen(start)}
                         aria-label={`${DAY_SHORT[di]} ${h}h : ${s ? `${s.free_count} disponibles sur ${total}` : "pas d'information"}`}
-                        className="h-9 rounded text-[13px] font-bold transition-transform hover:scale-[1.04]"
+                        className="h-9 rounded-[9px] text-[13px] font-bold transition-transform hover:scale-[1.06]"
                         style={{ background: c.bg, color: c.fg }}
                       >
                         {s && s.free_count + s.busy_count > 0 ? s.free_count : ""}

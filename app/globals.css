@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Hermes V2 — jetons de design (voir GUIDE-V2.md, section 2) */
+/* Hermes V2.2 — jetons de design alignés sur le logo : bleu nuit, corail, formes rondes et ombre décalée */
 @theme {
   --color-ink: #14213d;
   --color-ink-2: #27365f;
@@ -9,8 +9,9 @@
   --color-paper: #eef1f6;
   --color-muted: #56607a;
   --color-rule: #c9d0dd;
-  --color-accent: #2f5bea;
-  --color-accent-soft: #e4eafb;
+  /* Accent d'interaction (focus, survol, zones de dépôt) : le corail du logo, en plus profond pour le contraste */
+  --color-accent: #e5532b;
+  --color-accent-soft: #ffe8df;
   --color-late: #a81c2b;
   --color-late-soft: #fbe9eb;
   --color-late-line: #d62839;
@@ -19,9 +20,21 @@
   --color-wait-soft: #fff1d6;
   --color-done: #12663f;
   --color-done-soft: #ddf3e9;
+  /* Orange de la marque (aile du logo) : accents seulement, jamais pour un statut */
+  --color-brand: #ff6b3d;
+  --color-brand-soft: #ffe8df;
+  --color-brand-ink: #b33a12;
+  --color-brand-deep: #c9472a;
+  --color-run-soft: #e4eafb;
   --font-sans: var(--font-archivo), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --shadow-card: 0 1px 0 #c9d0dd, 0 6px 16px rgba(20, 33, 61, 0.08);
-  --shadow-lift: 0 0 0 2px #2f5bea, 0 16px 32px rgba(20, 33, 61, 0.24);
+  --font-display: var(--font-fredoka), var(--font-archivo), system-ui, sans-serif;
+  /* Coins arrondis et généreux, comme le H du logo */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --shadow-card: 0 1px 0 #d9dee8, 0 8px 24px rgba(20, 33, 61, 0.07);
+  --shadow-lift: 0 12px 28px rgba(20, 33, 61, 0.16);
 }
 
 :root {
@@ -39,12 +52,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Titres d'écran : Archivo étroit */
+/* Titres d'écran : Fredoka, rond et épais comme la lettre du logo */
 .font-display {
-  font-stretch: 68%;
-  font-weight: 800;
-  letter-spacing: -0.005em;
-  line-height: 1;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
 }
 
 :focus-visible {
@@ -59,4 +72,9 @@ body {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+::selection {
+  background: var(--color-brand-soft);
+  color: var(--color-ink);
 }

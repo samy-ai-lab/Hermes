@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { PALETTE, initials, missionStatus, personName, type Tone } from "@/lib/format";
+import { WingMark } from "@/components/brand";
 
 export function cn(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -45,14 +46,14 @@ export function Avatar({ person, size = 40, inverted = false }: { person: any; s
 
 const TONE: Record<Tone, string> = {
   late: "bg-late-soft text-late",
-  run: "bg-accent-soft text-run",
+  run: "bg-run-soft text-run",
   wait: "bg-wait-soft text-wait",
   done: "bg-done-soft text-done",
   neutral: "bg-[#E6E9F0] text-muted",
 };
 
 export function Chip({ tone = "neutral", children }: { tone?: Tone; children: React.ReactNode }) {
-  return <span className={cn("inline-flex shrink-0 items-center rounded-sm px-2.5 py-1 text-[13px] font-bold", TONE[tone])}>{children}</span>;
+  return <span className={cn("inline-flex shrink-0 items-center rounded-full px-3 py-1 text-[13px] font-bold", TONE[tone])}>{children}</span>;
 }
 
 export function StatusChip({ mission, children = [] }: { mission: any; children?: any[] }) {
@@ -64,12 +65,14 @@ export function StatusChip({ mission, children = [] }: { mission: any; children?
 
 type Variant = "primary" | "secondary" | "link" | "danger" | "onInk" | "ghostOnInk";
 
+// Les boutons pleins portent l'ombre décalée du logo et s'enfoncent au clic.
+const PRESS = "active:translate-y-[2px] active:shadow-none disabled:translate-y-0 disabled:shadow-none";
 const VARIANT: Record<Variant, string> = {
-  primary: "min-h-12 px-5 bg-ink text-white hover:bg-ink-2 disabled:bg-rule disabled:text-white",
-  secondary: "min-h-11 px-4 border-2 border-ink bg-white text-ink hover:bg-paper disabled:border-rule disabled:text-muted",
-  link: "min-h-11 px-1 underline underline-offset-2 text-ink disabled:text-muted",
-  danger: "min-h-12 px-5 bg-late text-white hover:opacity-90 disabled:opacity-50",
-  onInk: "min-h-12 px-5 bg-white text-ink hover:bg-paper",
+  primary: `min-h-12 px-5 bg-brand text-ink shadow-[0_3px_0_#C9472A] hover:bg-[#FF7A50] disabled:bg-rule disabled:text-muted ${PRESS}`,
+  secondary: `min-h-11 px-4 border-2 border-ink bg-white text-ink shadow-[0_2px_0_#14213D] hover:bg-paper disabled:border-rule disabled:text-muted ${PRESS}`,
+  link: "min-h-11 px-1 underline decoration-2 decoration-brand underline-offset-4 text-ink hover:decoration-ink disabled:text-muted disabled:decoration-rule",
+  danger: `min-h-12 px-5 bg-late text-white shadow-[0_3px_0_#6E111B] hover:bg-[#B92434] disabled:opacity-50 ${PRESS}`,
+  onInk: `min-h-12 px-5 bg-brand text-ink shadow-[0_3px_0_#C9472A] hover:bg-[#FF7A50] ${PRESS}`,
   ghostOnInk: "min-h-11 px-3 border border-ink-line text-white hover:bg-ink-2",
 };
 
@@ -83,7 +86,7 @@ export function Button({
       type="button"
       {...props}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-md text-[15px] font-bold transition-colors disabled:cursor-not-allowed",
+        "inline-flex items-center justify-center gap-2 rounded-md text-[15px] font-bold transition-[transform,box-shadow,background-color] duration-100 disabled:cursor-not-allowed",
         VARIANT[variant],
         className
       )}
@@ -105,7 +108,7 @@ export function LinkButton({
   return (
     <Link
       href={href}
-      className={cn("inline-flex items-center justify-center gap-2 rounded-md text-[15px] font-bold transition-colors", VARIANT[variant], className)}
+      className={cn("inline-flex items-center justify-center gap-2 rounded-md text-[15px] font-bold transition-[transform,box-shadow,background-color] duration-100", VARIANT[variant], className)}
     >
       {children}
     </Link>
@@ -123,7 +126,7 @@ export function Card({ className = "", children, ...rest }: React.HTMLAttributes
 }
 
 export const inputClass =
-  "w-full min-h-12 rounded-md border border-[#8A94AB] bg-white px-3 text-[15px] text-ink placeholder:text-muted focus:border-accent focus:outline-none";
+  "w-full min-h-12 rounded-md border-[1.5px] border-[#8A94AB] bg-white px-3.5 text-[15px] text-ink placeholder:text-muted hover:border-ink focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent-soft";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -137,8 +140,9 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 export function Empty({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-md border-2 border-dashed border-rule px-6 py-8 text-center text-[15px] text-muted">
-      <div>{children}</div>
+    <div className="flex flex-col items-center gap-3 rounded-md bg-white/70 px-6 py-9 text-center text-[15px] text-muted shadow-[inset_0_0_0_1.5px_#D9DEE8]">
+      <WingMark size={44} className="opacity-90" />
+      <div className="max-w-sm">{children}</div>
       {action}
     </div>
   );
@@ -156,7 +160,10 @@ export function ErrorText({ error }: { error: string | null }) {
 export function Loading({ label = "Chargement…" }: { label?: string }) {
   return (
     <div className="flex min-h-[40vh] items-center justify-center text-muted" role="status">
-      <span className="animate-pulse">{label}</span>
+      <span className="flex flex-col items-center gap-3">
+        <WingMark size={40} className="animate-bounce" />
+        <span>{label}</span>
+      </span>
     </div>
   );
 }
@@ -178,11 +185,13 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
       onClick={() => onChange(!checked)}
-      className={cn("flex h-7 w-12 shrink-0 items-center rounded-full p-[3px] transition-colors", checked ? "justify-end bg-ink" : "justify-start bg-rule")}
+      className="flex min-h-12 w-full items-center justify-between gap-4 rounded-md text-left text-[15px] font-medium text-ink"
     >
-      <motion.span layout transition={{ duration: 0.15 }} className="h-[22px] w-[22px] rounded-full bg-white" />
+      <span>{label}</span>
+      <span className={cn("flex h-8 w-[52px] shrink-0 items-center rounded-full p-[3px] transition-colors", checked ? "justify-end bg-brand" : "justify-start bg-[#C3CAD8]")}>
+        <motion.span layout transition={{ type: "spring", stiffness: 500, damping: 32 }} className="h-[26px] w-[26px] rounded-full bg-white shadow-[0_1px_2px_rgba(20,33,61,.3)]" />
+      </span>
     </button>
   );
 }
@@ -199,7 +208,7 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="grid gap-1 rounded-md bg-[#DDE2EC] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" aria-label={label} className="grid gap-1 rounded-full bg-[#DDE2EC] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -209,10 +218,10 @@ export function Segmented<T extends string>({
             role="tab"
             aria-selected={on}
             onClick={() => onChange(o.value)}
-            className={cn("min-h-10 rounded-sm px-2 text-[14px] transition-colors", on ? "bg-white font-bold shadow-[0_1px_0_#C9D0DD]" : "font-medium text-muted hover:text-ink")}
+            className={cn("min-h-10 rounded-full px-3 text-[14px] transition-colors", on ? "bg-white font-bold text-ink shadow-[0_2px_0_#C3CAD8]" : "font-medium text-muted hover:text-ink")}
           >
             {o.label}
-            {o.count ? <span className="ml-1 text-muted">{o.count}</span> : null}
+            {o.count ? <span className="ml-1.5 rounded-full bg-brand-soft px-1.5 py-px text-[12px] font-bold text-brand-ink">{o.count}</span> : null}
           </button>
         );
       })}
@@ -268,17 +277,18 @@ export function Sheet({
             aria-modal="true"
             aria-labelledby={titleId}
             className={cn(
-              "max-h-[92dvh] w-full overflow-y-auto rounded-t-xl bg-white pb-[env(safe-area-inset-bottom)] lg:rounded-md",
+              "max-h-[92dvh] w-full overflow-y-auto rounded-t-[28px] bg-white pb-[env(safe-area-inset-bottom)] lg:rounded-xl",
               wide ? "lg:max-w-2xl" : "lg:max-w-lg"
             )}
-            initial={{ y: 40, opacity: 0.6 }}
+            initial={{ y: 60, opacity: 0.6 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 40, opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            transition={{ type: "spring", stiffness: 420, damping: 36 }}
             onClick={(e: any) => e.stopPropagation()}
           >
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-rule bg-white px-5 py-3">
-              <h2 id={titleId} className="text-[18px] font-bold">
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-white px-5 pb-2 pt-3 lg:pt-4">
+              <span aria-hidden="true" className="absolute left-1/2 top-2 h-1.5 w-10 -translate-x-1/2 rounded-full bg-[#D9DEE8] lg:hidden" />
+              <h2 id={titleId} className="pt-2 font-display text-[23px] lg:pt-0">
                 {title}
               </h2>
               <button type="button" onClick={onClose} aria-label="Fermer" className="flex h-11 w-11 items-center justify-center rounded-md text-muted hover:bg-paper">

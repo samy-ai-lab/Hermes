@@ -55,11 +55,12 @@ export default function MissionsPage() {
   return (
     <>
       <PageHeader
+        width="lg:max-w-4xl"
         title={view === "miennes" ? title : view === "valider" ? "Rendus à valider" : "Toutes les missions"}
         subtitle={view === "miennes" ? subtitle : view === "valider" ? `${plural(toReview.length, "rendu attend", "rendus attendent")} ta validation.` : o.org.name}
         action={
           o.isStaff ? (
-            <Button variant="onInk" className="lg:bg-ink lg:text-white lg:hover:bg-ink-2" onClick={() => setCreating(true)}>
+            <Button variant="onInk" onClick={() => setCreating(true)}>
               Nouvelle mission
             </Button>
           ) : undefined

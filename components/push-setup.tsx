@@ -115,7 +115,7 @@ export function PushSetup({ inSettings = false }: { inSettings?: boolean }) {
   const t = text[state];
 
   return (
-    <div className={inSettings ? "flex flex-col gap-2" : "relative flex flex-col gap-2 rounded-md border-l-4 border-accent bg-white p-4 pr-12 shadow-card"}>
+    <div className={inSettings ? "flex flex-col gap-2" : "relative flex flex-col gap-2 rounded-md border-l-4 border-brand bg-white p-4 pr-12 shadow-card"}>
       {!inSettings && (
         <button type="button" onClick={hide} className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center text-[13px] font-semibold text-muted underline" aria-label="Masquer ce message">
           Masquer

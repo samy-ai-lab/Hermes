@@ -35,15 +35,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
             {toasts.map((t) => (
               <motion.div
                 key={t.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0, y: 16, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8 }}
-                transition={{ duration: 0.18 }}
-                className={`pointer-events-auto max-w-md rounded-md px-4 py-3 text-[15px] font-semibold shadow-card ${
+                transition={{ type: "spring", stiffness: 500, damping: 34 }}
+                className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-full py-2.5 pl-2.5 pr-5 text-[15px] font-semibold shadow-[0_10px_30px_rgba(20,33,61,.28)] ${
                   t.kind === "error" ? "bg-late text-white" : "bg-ink text-white"
                 }`}
                 role={t.kind === "error" ? "alert" : "status"}
               >
+                <span aria-hidden="true" className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${t.kind === "error" ? "bg-white text-late" : "bg-brand text-ink"}`}>
+                  {t.kind === "error" ? (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><path d="M12 6v8M12 18v.5" /></svg>
+                  ) : (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  )}
+                </span>
                 {t.text}
               </motion.div>
             ))}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { OrgProvider, useOrg } from "@/lib/org-context";
 import { Bell, useUnreadCount } from "@/components/bell";
+import { Logo } from "@/components/brand";
 import { Avatar, Icon, Loading, cn } from "@/components/ui";
 import { personName } from "@/lib/format";
 
@@ -60,12 +61,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col gap-1.5 bg-ink px-4 py-5 text-white lg:flex">
-        <Link href="/home?choisir=1" className="px-2 pb-3 font-display text-[28px]">
+        <Link href="/home?choisir=1" className="flex items-center gap-2.5 px-2 pb-3 font-display text-[28px]">
+          <Logo size={38} />
           Hermes
         </Link>
         <Link
           href="/home?choisir=1"
-          className="mb-3 flex min-h-11 items-center justify-between gap-2 rounded-md border border-ink-line px-3 text-[15px] font-bold hover:bg-ink-2"
+          className="mb-3 flex min-h-12 items-center justify-between gap-2 rounded-md bg-ink-2/70 px-3 text-[15px] font-bold hover:bg-ink-2"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: o.org.color }} />
@@ -83,7 +85,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "flex min-h-11 items-center gap-3 rounded-md px-3 text-[15px]",
-                  on ? "bg-ink-2 font-bold text-white" : "font-medium text-ink-muted hover:bg-ink-2 hover:text-white"
+                  on ? "bg-ink-2 font-bold text-white shadow-[inset_3px_0_0_#FF6B3D]" : "font-medium text-ink-muted hover:bg-ink-2 hover:text-white"
                 )}
               >
                 <Icon name={t.icon} size={20} />
@@ -96,7 +98,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/notifications" className="flex min-h-11 items-center gap-3 rounded-md px-3 text-[15px] font-medium text-ink-muted hover:bg-ink-2 hover:text-white">
             <Icon name="bell" size={20} />
             Notifications
-            {unread > 0 && <span className="ml-auto rounded-full bg-late-line px-2 py-0.5 text-[12px] font-bold text-white">{unread}</span>}
+            {unread > 0 && <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-ink">{unread}</span>}
           </Link>
           <Link href="/compte" className="flex min-h-12 items-center gap-3 rounded-md px-2 hover:bg-ink-2">
             <Avatar person={o.me} size={36} inverted />
@@ -111,7 +113,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between bg-ink px-4 pt-[max(env(safe-area-inset-top),10px)] text-white lg:hidden">
           <Link href="/home?choisir=1" className="flex min-h-11 items-center gap-2 text-[14px] font-semibold text-ink-muted">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ background: o.org.color }} />
+            <Logo size={26} />
             Hermes · {o.org.name}
           </Link>
           <div className="flex items-center gap-1">
@@ -126,7 +128,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
         <nav
           aria-label="Onglets"
-          className="fixed inset-x-0 bottom-0 z-40 grid border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 grid bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_0_#E3E7EF,0_-8px_24px_rgba(20,33,61,.06)] lg:hidden"
           style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
         >
           {tabs.map((t) => {
@@ -136,12 +138,11 @@ function Shell({ children }: { children: React.ReactNode }) {
                 key={t.href}
                 href={t.href}
                 aria-current={on ? "page" : undefined}
-                className={cn(
-                  "flex min-h-16 flex-col items-center justify-center gap-0.5 border-t-[3px] text-[13px]",
-                  on ? "border-accent font-bold text-ink" : "border-transparent font-medium text-muted"
-                )}
+                className={cn("flex min-h-16 flex-col items-center justify-center gap-1 text-[12px]", on ? "font-bold text-ink" : "font-medium text-muted")}
               >
-                <Icon name={t.icon} />
+                <span className={cn("flex h-8 w-14 items-center justify-center rounded-full transition-colors", on ? "bg-brand-soft text-brand-ink" : "")}>
+                  <Icon name={t.icon} />
+                </span>
                 {t.label}
               </Link>
             );

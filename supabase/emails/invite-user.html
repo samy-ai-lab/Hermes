@@ -1,0 +1,5 @@
+<h2>Tu es invité sur Hermes</h2>
+<p>{{ .Data.invited_by }} t'invite à rejoindre <strong>{{ .Data.org_name }}</strong> sur Hermes, l'appli qui organise les missions de l'asso.</p>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite">Créer mon compte et rejoindre l'asso</a></p>
+<p>Le lien est valable 24 heures. Ensuite, tu pourras toujours te connecter sur {{ .SiteURL }} avec cette adresse e-mail.</p>
+<p>Si tu ne t'attendais pas à cette invitation, ignore simplement ce message.</p>

@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Field, cn, inputClass } from "@/components/ui";
+import { Logo } from "@/components/brand";
+import { motion } from "motion/react";
 
 type Step = "choix" | "code";
 
@@ -16,6 +18,12 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    const e = new URLSearchParams(window.location.search).get("erreur");
+    if (e === "lien") setError("Ce lien n'est plus valable. Entre ton adresse pour recevoir un code de connexion.");
+    else if (e) setError("La connexion n'a pas abouti. Réessaie.");
+  }, []);
 
   function startCooldown() {
     setCooldown(60);
@@ -74,10 +82,18 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-dvh flex-col bg-paper">
-      <header className="bg-ink px-6 pb-10 pt-[max(env(safe-area-inset-top),2.5rem)] text-white">
-        <div className="mx-auto max-w-sm">
-          <span className="font-display text-[56px] leading-none">Hermes</span>
-          <p className="mt-3 text-[16px] text-ink-muted">Les missions de ton asso : qui fait quoi, pour quand, et ce qui est validé.</p>
+      <header className="relative overflow-hidden rounded-b-[36px] bg-ink px-6 pb-12 pt-[max(env(safe-area-inset-top),2.5rem)] text-white">
+        <div className="relative mx-auto max-w-sm">
+          <motion.div
+            initial={{ scale: 0.6, rotate: -12, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 260, damping: 16 }}
+            className="w-fit"
+          >
+            <Logo size={84} className="shadow-[0_10px_30px_rgba(0,0,0,.35)]" />
+          </motion.div>
+          <h1 className="mt-6 font-display text-[52px] leading-none">Hermes</h1>
+          <p className="mt-3 text-[17px] leading-snug text-ink-muted">Les missions de ton asso : qui fait quoi, pour quand, et ce qui est validé.</p>
         </div>
       </header>
 
@@ -87,7 +103,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={google}
-              className="flex min-h-12 items-center justify-center gap-3 rounded-md border-2 border-ink bg-white text-[16px] font-bold hover:bg-paper"
+              className="flex min-h-12 items-center justify-center gap-3 rounded-md border-2 border-ink bg-white text-[16px] font-bold shadow-[0_2px_0_#14213D] transition-transform hover:bg-paper active:translate-y-[2px] active:shadow-none"
             >
               <GoogleLogo /> Continuer avec Google
             </button>
@@ -112,6 +128,9 @@ export default function LoginPage() {
                 {loading ? "Envoi…" : "Recevoir un code par e-mail"}
               </Button>
             </form>
+            <p className="text-[14px] text-muted">
+              Pas encore de compte ? Utilise Google ou ton adresse e-mail : ton compte est créé à ta première connexion. Tu choisiras ensuite ton asso.
+            </p>
           </>
         )}
 

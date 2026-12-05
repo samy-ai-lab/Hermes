@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
+import { Archivo, Fredoka } from "next/font/google";
 import "./globals.css";
 import { ServiceWorkerRegister } from "@/components/push-setup";
 import { Providers } from "@/components/providers";
@@ -10,6 +10,7 @@ const archivo = Archivo({
   variable: "--font-archivo",
   display: "swap",
 });
+const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Hermes",
@@ -34,7 +35,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={archivo.variable}>
+    <html lang="fr" className={`${archivo.variable} ${fredoka.variable}`}>
       <body className="font-sans text-[15px]">
         <ServiceWorkerRegister />
         <Providers>{children}</Providers>

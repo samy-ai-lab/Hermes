@@ -23,3 +23,17 @@
 - **Découpage par IA** : désactivé par défaut, 20 propositions par asso et par jour (`consume_ai_quota`), rien n'est créé sans confirmation. Le texte de la mission est envoyé comme donnée, avec consigne de ne suivre aucune instruction qu'il contiendrait.
 - **Réattribution** par `reassign_mission` : refusée pour une mission rendue ou validée ; seule une personne du bureau peut réattribuer une mission principale.
 - **Écran d'arrivée** : l'organigramme pour le bureau et les respos sur ordinateur, « Mes missions » sinon. Avec une seule asso, l'accueil y mène directement (le lien « Changer d'asso » garde l'accès à la liste).
+- **Orange de la marque** (#FF6B3D, celui de l'aile du logo) : utilisé seulement comme accent (onglet et menu actifs, pastilles de nouveautés et de compteurs, jour d'aujourd'hui, notifications non lues, sélection de texte). Jamais pour un statut, pour ne pas le confondre avec le rouge des retards. Texte posé dessus en bleu marine (contraste suffisant), texte orange sur blanc en #B33A12.
+- **Comptes en attente** : pas de nouvel écran d'inscription, la connexion crée déjà le compte. La personne sans asso voit un formulaire « Rejoindre une asso » (`request_join`), les super admins sont prévenus et l'ajoutent depuis l'administration (`admin_people`, `invite_member`). La demande disparaît dès que la personne entre dans une asso.
+- **Invitations par e-mail** : envoyées par Supabase (`inviteUserByEmail`, SMTP déjà configuré), pas par un service en plus. Le lien de l'e-mail passe par `/auth/confirm` (jeton vérifié côté serveur). Si la personne a déjà un compte de connexion, elle reçoit un code de connexion à la place.
+
+## V2.2 : interface alignée sur le logo
+
+- **Formes** : coins arrondis plus généreux (14 px pour les cartes, boutons et champs ; étiquettes et onglets segmentés en pilule ; feuilles à 28 px), bandeaux bleu nuit arrondis en bas sur téléphone.
+- **Bouton principal corail** avec l'ombre décalée du H du logo, qui s'enfonce au clic. Boutons secondaires blancs, bordure et ombre bleu nuit. Liens soulignés en corail (en rouge pour les actions de suppression).
+- **Titres en Fredoka** (rond et épais comme la lettre du logo), texte courant toujours en Archivo.
+- **Accent d'interaction** (focus, survol, zones de dépôt) passé du bleu au corail profond #E5532B ; le bleu ne reste que pour l'étiquette « En cours » et la palette des missions.
+- **Aile du logo** (`public/wing.png`, découpée du logo) dans les écrans vides, le chargement et la carte « Mission validée ».
+- **Onglet actif** sur téléphone : pastille corail clair derrière l'icône. Messages de confirmation en pilule bleu nuit avec une coche corail.
+- Trajet des missions plus épais, échéance marquée par un anneau (vert plein une fois validée). Carte glissée dans l'organigramme légèrement penchée, comme le H.
+- Corrigés au passage : nom des pôles invisible dans l'organigramme quand il y en a beaucoup, noms tronqués dans le bilan, « encore -2 jours » sur une mission validée, interrupteurs sans libellé visible.

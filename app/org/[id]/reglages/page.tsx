@@ -29,7 +29,9 @@ export default function Settings() {
 
   const loadPending = useCallback(async () => {
     const { data } = await supabase.from("invitations").select("*").eq("org_id", o.org.id).is("accepted_at", null).order("created_at", { ascending: false });
-    setPending(data ?? []);
+    // Une même adresse invitée deux fois n'apparaît qu'une fois.
+    const seen = new Set<string>();
+    setPending((data ?? []).filter((x: any) => !seen.has(x.email) && seen.add(x.email)));
   }, [o.org.id, supabase]);
 
   useEffect(() => {
@@ -63,19 +65,32 @@ export default function Settings() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error } = await supabase.rpc("invite_member", {
-      p_org: o.org.id,
-      p_email: invEmail.trim(),
-      p_org_role: invRole,
-      p_pole: invPole || null,
-      p_pole_role: invPole ? invPoleRole : null,
+    const res = await fetch("/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orgId: o.org.id, email: invEmail.trim(), role: invRole, poleId: invPole || null, poleRole: invPoleRole }),
     });
+    const json = await res.json().catch(() => ({}));
     setBusy(false);
-    if (error) return setError(error.message);
+    if (!res.ok) return setError(json.error ?? "L'invitation n'a pas pu être enregistrée.");
+    const who = invEmail.trim();
     setInvEmail("");
     await o.reload();
     await loadPending();
-    toast(data === "added" ? "Personne ajoutée : elle avait déjà un compte" : "Invitation enregistrée : la personne sera ajoutée à sa première connexion");
+    if (json.status === "added") toast(`${who} avait déjà un compte : ajouté·e directement`);
+    else if (json.emailSent) toast(`Invitation envoyée par e-mail à ${who}`);
+    else toast(`Invitation enregistrée, mais l'e-mail n'est pas parti (${json.emailError ?? "erreur"}). Envoie-lui le lien de l'appli.`, "error");
+  }
+
+  async function resend(email: string) {
+    const res = await fetch("/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "resend", orgId: o.org.id, email }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.emailSent) return toast(json.error ?? json.emailError ?? "L'e-mail n'est pas parti", "error");
+    toast(json.kind === "code" ? `Code de connexion renvoyé à ${email}` : `Invitation renvoyée à ${email}`);
   }
 
   const askRemoveMember = (m: any) =>
@@ -169,7 +184,7 @@ export default function Settings() {
 
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="text-[17px] font-bold">Inviter quelqu'un</h2>
-          <p className="text-[14px] text-muted">Saisis l'adresse avec laquelle la personne se connectera, puis envoie-lui le lien de l'appli.</p>
+          <p className="text-[14px] text-muted">La personne reçoit un e-mail pour créer son compte. Elle rejoint l'asso dès sa première connexion. Si elle a déjà un compte, elle est ajoutée tout de suite.</p>
           <form onSubmit={invite} className="flex flex-col gap-3">
             <Field label="Adresse e-mail">
               <input type="email" required className={inputClass} placeholder="prenom.nom@eleve.isep.fr" value={invEmail} onChange={(e) => setInvEmail(e.target.value)} />
@@ -200,12 +215,12 @@ export default function Settings() {
               </Field>
             </div>
             <Button type="submit" disabled={busy || !invEmail.trim()} className="self-start">
-              Inviter
+              {busy ? "Envoi…" : "Envoyer l'invitation"}
             </Button>
           </form>
           {pending.length > 0 && (
             <div className="flex flex-col gap-1 border-t border-rule pt-3">
-              <p className="text-[13px] font-semibold text-muted">En attente de première connexion</p>
+              <p className="text-[13px] font-semibold text-muted">Invitations en attente de première connexion</p>
               {pending.map((inv) => (
                 <div key={inv.id} className="flex min-h-11 items-center gap-2 text-[14px]">
                   <span className="min-w-0 flex-1 truncate font-semibold">{inv.email}</span>
@@ -213,6 +228,9 @@ export default function Settings() {
                     {ROLE_LABEL[inv.org_role]}
                     {inv.pole_id && `, ${o.poles.find((p) => p.id === inv.pole_id)?.name ?? "pôle"} (${ROLE_LABEL[inv.pole_role]?.toLowerCase()})`}
                   </span>
+                  <Button variant="link" onClick={() => resend(inv.email)}>
+                    Renvoyer
+                  </Button>
                   <Button variant="link" onClick={() => run(() => supabase.from("invitations").delete().eq("id", inv.id), "Invitation annulée")}>
                     Annuler
                   </Button>
@@ -289,7 +307,7 @@ function PoleRow({ pole, onRun, onDelete }: { pole: any; onRun: Run; onDelete: (
             Renommer
           </Button>
         )}
-        <Button variant="link" className="text-late" onClick={onDelete}>
+        <Button variant="link" className="text-late decoration-late" onClick={onDelete}>
           Supprimer
         </Button>
       </div>
@@ -335,7 +353,7 @@ function MemberRow({ member, onRun, onRemove }: { member: any; onRun: Run; onRem
           {(isSuper || member.role === "president") && <option value="president">Président·e</option>}
         </select>
         {!isMe && (
-          <Button variant="link" className="text-late" onClick={onRemove}>
+          <Button variant="link" className="text-late decoration-late" onClick={onRemove}>
             Retirer
           </Button>
         )}
@@ -350,7 +368,7 @@ function MemberRow({ member, onRun, onRemove }: { member: any; onRun: Run; onRem
               {p.name}
               <button
                 type="button"
-                className="min-h-8 rounded-full px-2 text-[13px] underline underline-offset-2"
+                className="min-h-8 rounded-full px-2 text-[13px] underline decoration-brand decoration-2 underline-offset-4"
                 onClick={() => onRun(() => supabase.from("pole_members").update({ role: pm.role === "respo" ? "membre" : "respo" }).eq("id", pm.id), pm.role === "respo" ? "N'est plus respo" : "Devient respo")}
               >
                 {pm.role === "respo" ? "Respo" : "Membre"}

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Bell } from "@/components/bell";
 import { PushSetup } from "@/components/push-setup";
+import { JoinRequest } from "@/components/join-request";
+import { Logo } from "@/components/brand";
 
 const ROLE_LABEL: Record<string, string> = {
   president: "Président·e",
@@ -40,9 +42,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
 
   return (
     <main className="min-h-dvh bg-paper">
-      <header className="bg-ink px-5 pb-8 pt-[max(env(safe-area-inset-top),1.25rem)] text-white">
+      <header className="rounded-b-[32px] bg-ink px-5 pb-8 pt-[max(env(safe-area-inset-top),1.25rem)] text-white">
         <div className="mx-auto flex max-w-xl items-center justify-between">
-          <span className="font-display text-[22px]">Hermes</span>
+          <span className="flex items-center gap-2.5 font-display text-[22px]"><Logo size={34} />Hermes</span>
           <div className="flex items-center gap-1">
             <Bell onInk />
             <Link href="/compte" className="flex min-h-11 items-center rounded-md px-3 text-[14px] font-semibold text-ink-muted hover:text-white">
@@ -52,7 +54,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         </div>
         <div className="mx-auto mt-6 max-w-xl">
           <h1 className="font-display text-[40px] leading-none">Bonjour {first}</h1>
-          <p className="mt-2 text-[16px] text-ink-muted">{orgs.length ? "Choisis une asso." : "Tu n'es encore dans aucune asso."}</p>
+          <p className="mt-2 text-[16px] text-ink-muted">{orgs.length ? "Choisis une asso." : "Ton compte est prêt. Il reste à rejoindre ton asso."}</p>
         </div>
       </header>
 
@@ -69,9 +71,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         )}
 
         {orgs.length === 0 ? (
-          <div className="rounded-md bg-white p-5 text-[15px] shadow-card">
-            Demande au président ou à la présidente de ton asso de t'inviter avec l'adresse <strong>{profile.email}</strong>.
-          </div>
+          <JoinRequest email={profile.email} />
         ) : (
           <div className="flex flex-col gap-3">
             {orgs.map((m) => (
@@ -89,6 +89,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
             ))}
           </div>
         )}
+        {orgs.length > 0 && !profile.is_super_admin && <JoinRequest email={profile.email} collapsed />}
       </div>
     </main>
   );

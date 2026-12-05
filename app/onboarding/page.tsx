@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button, ErrorText, Field, inputClass } from "@/components/ui";
+import { Logo } from "@/components/brand";
 
 export default function Onboarding() {
   const supabase = useMemo(() => createClient(), []);
@@ -27,9 +28,9 @@ export default function Onboarding() {
 
   return (
     <main className="flex min-h-dvh flex-col bg-paper">
-      <header className="bg-ink px-6 pb-10 pt-[max(env(safe-area-inset-top),2.5rem)] text-white">
+      <header className="rounded-b-[32px] bg-ink px-6 pb-10 pt-[max(env(safe-area-inset-top),2.5rem)] text-white">
         <div className="mx-auto max-w-sm">
-          <span className="font-display text-[22px]">Hermes</span>
+          <span className="flex items-center gap-2.5 font-display text-[22px]"><Logo size={34} />Hermes</span>
           <h1 className="mt-8 font-display text-[40px] leading-none">Bienvenue</h1>
           <p className="mt-2 text-[16px] text-ink-muted">Comment tu t'appelles ? C'est le nom que verra ton équipe.</p>
         </div>

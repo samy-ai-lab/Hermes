@@ -152,6 +152,9 @@ export function dueText(m: { due_at: string | null; status: string }) {
     if (late < 7) return `En retard depuis ${new Date(m.due_at).toLocaleDateString("fr-FR", { weekday: "long" })}`;
     return `En retard depuis le ${dayNumber(new Date(m.due_at))} ${new Date(m.due_at).toLocaleDateString("fr-FR", { month: "long" })}`;
   }
+  if (m.status === "valide") return "Validée";
+  if (m.status === "annule") return "Annulée";
+  if (m.status === "rendu" && n < 0) return "Rendue, en attente de validation";
   if (n === 0) return "À rendre aujourd'hui";
   if (n === 1) return "À rendre demain";
   return `Encore ${n} jours`;
