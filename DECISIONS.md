@@ -68,3 +68,6 @@
 - Insistance des notifications par asso (`organizations.notif_level`), réglée par la présidence (Réglages) ou le super admin (fiche de l'asso) : discret (push seulement pour une mission reçue ou un rendu à valider, aucun rappel), normal (comme avant), insistant (rappels J-5, J-2, veille, jour J, puis chaque jour de retard ; bureau prévenu 3 jours de suite). Toutes les notifications restent dans la cloche.
 - Sécurité : plus aucune fonction de la base n'est exécutable sans être connecté (droit retiré à PUBLIC et anon, gardé pour authenticated et service_role).
 - Vérification avant V3 : chaque appel de l'appli correspond à une fonction ou une table existante ; tous les scénarios de test (missions, respos, missions perso, alternance, agenda, canal, sondages, comptes) repassés sur une base neuve.
+
+## V3.1
+- Le nom affiché n'est plus modifiable par la personne après l'inscription. Seuls la présidence d'une de ses assos (Réglages > Membres > « Changer le nom ») et le super admin (Admin > Comptes) peuvent le changer, via `set_member_name`. Bloqué aussi au niveau de la table (trigger `guard_profile_name`). La personne est notifiée.

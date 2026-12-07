@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/providers";
 import { Logo } from "@/components/brand";
 import { NotifLevelPicker } from "@/components/notif-level";
+import { NameSheet } from "@/components/name-sheet";
 import { PALETTE, ROLE_LABEL, colorName, personName, plural } from "@/lib/format";
 import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Loading, Segmented, Sheet, Switch, cn, inputClass } from "@/components/ui";
 
@@ -556,70 +557,6 @@ function PeopleSection({ people, orgs, onAdd, onCreateOrg, onChanged }: { people
   );
 }
 
-/** Corriger le nom d'un compte : prénom et nom officiels, que la personne ne pourra plus changer. */
-function NameSheet({ person, onClose, onSaved }: { person: any; onClose: () => void; onSaved: () => void }) {
-  const supabase = useMemo(() => createClient(), []);
-  const toast = useToast();
-  const [first, setFirst] = useState("");
-  const [last, setLast] = useState("");
-  const [lock, setLock] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!person) return;
-    // Pré-remplit avec le nom actuel : premier mot = prénom, le reste = nom.
-    const parts = (person.full_name ?? "").trim().split(/\s+/).filter(Boolean);
-    setFirst(parts[0] ?? "");
-    setLast(parts.slice(1).join(" "));
-    setLock(true);
-    setError(null);
-  }, [person]);
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (!first.trim()) return setError("Le prénom est obligatoire.");
-    setBusy(true);
-    setError(null);
-    const { error } = await supabase.rpc("admin_set_name", { p_user: person.user_id, p_first: first.trim(), p_last: last.trim(), p_lock: lock });
-    setBusy(false);
-    if (error) return setError(error.message);
-    toast(`Nom enregistré : ${first.trim()} ${last.trim()}`.trim());
-    onClose();
-    onSaved();
-  }
-
-  return (
-    <Sheet open={!!person} onClose={onClose} title="Corriger le nom">
-      {person && (
-        <form onSubmit={save} className="flex flex-col gap-4">
-          <p className="text-[14px] text-muted">
-            Compte {person.email}. Nom actuel : <strong className="text-ink">{person.full_name || "aucun"}</strong>
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Prénom">
-              <input className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} autoComplete="off" autoFocus />
-            </Field>
-            <Field label="Nom">
-              <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} autoComplete="off" />
-            </Field>
-          </div>
-          <Switch checked={lock} onChange={setLock} label="Empêcher la personne de le modifier" />
-          <ErrorText error={error} />
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={busy}>
-              {busy ? "Enregistrement…" : "Enregistrer le nom"}
-            </Button>
-            <Button variant="link" type="button" onClick={onClose}>
-              Annuler
-            </Button>
-          </div>
-        </form>
-      )}
-    </Sheet>
-  );
-}
-
 const normalize = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 
 const ROLE_NAMES: Record<string, string> = { president: "présidence", bureau: "bureau", membre: "membre" };
@@ -638,12 +575,11 @@ function PersonRow({ person, orgs, onAdd, onCreateOrg, onRename }: { person: any
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-bold">
             {person.full_name || "Nom pas encore renseigné"}
-            {person.name_locked && <span className="ml-2 rounded-full bg-paper px-2 py-0.5 text-[11px] font-bold text-muted">Nom officiel</span>}
-          </p>
+                      </p>
           <p className="text-[13px] text-muted">
             {person.email}{" "}
             <button type="button" onClick={onRename} className="ml-1 font-bold text-ink underline decoration-brand decoration-2 underline-offset-4">
-              Corriger le nom
+              Changer le nom
             </button>
           </p>
         </div>

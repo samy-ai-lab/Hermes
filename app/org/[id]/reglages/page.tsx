@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { NotifLevelPicker } from "@/components/notif-level";
+import { NameSheet } from "@/components/name-sheet";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -19,6 +20,7 @@ export default function Settings() {
   const [name, setName] = useState(o.org.name);
   const [color, setColor] = useState(o.org.color);
   const [newPole, setNewPole] = useState("");
+  const [renaming, setRenaming] = useState<any>(null);
   const [newPoleColor, setNewPoleColor] = useState(PALETTE[o.poles.length % PALETTE.length]);
   const [invEmail, setInvEmail] = useState("");
   const [invRole, setInvRole] = useState("membre");
@@ -249,8 +251,9 @@ export default function Settings() {
         <Card className="flex flex-col gap-1 p-5">
           <h2 className="pb-2 text-[17px] font-bold">Membres ({o.members.length})</h2>
           {o.members.map((m) => (
-            <MemberRow key={m.id} member={m} onRun={run} onRemove={() => askRemoveMember(m)} />
+            <MemberRow key={m.id} member={m} onRun={run} onRemove={() => askRemoveMember(m)} onRename={() => setRenaming({ user_id: m.user_id, full_name: m.profiles?.full_name, email: m.profiles?.email })} />
           ))}
+          <NameSheet person={renaming} onClose={() => setRenaming(null)} onSaved={() => o.reload()} />
         </Card>
       </PageBody>
 
@@ -332,7 +335,7 @@ function PoleRow({ pole, onRun, onDelete }: { pole: any; onRun: Run; onDelete: (
   );
 }
 
-function MemberRow({ member, onRun, onRemove }: { member: any; onRun: Run; onRemove: () => void }) {
+function MemberRow({ member, onRun, onRemove, onRename }: { member: any; onRun: Run; onRemove: () => void; onRename: () => void }) {
   const supabase = useMemo(() => createClient(), []);
   const { poles, poleMembers, isSuper, me } = useOrg();
   const mine = poleMembers.filter((pm) => pm.user_id === member.user_id);
@@ -345,7 +348,12 @@ function MemberRow({ member, onRun, onRemove }: { member: any; onRun: Run; onRem
         <Avatar person={member.profiles} size={38} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-bold">{personName(member.profiles)}</p>
-          <p className="truncate text-[13px] text-muted">{member.profiles?.email}</p>
+          <p className="truncate text-[13px] text-muted">
+            {member.profiles?.email}{" "}
+            <button type="button" onClick={onRename} className="ml-1 font-bold text-ink underline decoration-brand decoration-2 underline-offset-4">
+              Changer le nom
+            </button>
+          </p>
         </div>
         <select
           className={cn(inputClass, "w-auto")}

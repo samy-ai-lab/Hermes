@@ -154,17 +154,17 @@ export default function Compte() {
               <span className="text-[14px] text-muted">{ROLE_LABEL[m.role] ?? m.role}</span>
             </Link>
           ))}
-          {me.name_locked ? (
-            <p className="border-t border-rule pt-3 text-[14px] text-muted">
-              Ton nom officiel, <strong className="text-ink">{me.full_name}</strong>, a été fixé par un administrateur. Demande-lui si tu veux le changer.
-            </p>
-          ) : (
+          {me.is_super_admin ? (
             <div className="flex gap-2 border-t border-rule pt-3">
               <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} aria-label="Ton nom" />
               <Button variant="secondary" disabled={!name.trim() || name.trim() === me.full_name} onClick={saveName}>
                 Renommer
               </Button>
             </div>
+          ) : (
+            <p className="border-t border-rule pt-3 text-[14px] text-muted">
+              Ton nom dans Hermes : <strong className="text-ink">{me.full_name}</strong>. Pour le changer, demande à la présidence de ton asso.
+            </p>
           )}
         </Card>
 
