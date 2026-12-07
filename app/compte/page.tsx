@@ -18,7 +18,7 @@ export default function Compte() {
   const [orgs, setOrgs] = useState<any[]>([]);
   const [feeds, setFeeds] = useState<any[]>([]);
   const [token, setToken] = useState<string | null>(null);
-  const [prefs, setPrefs] = useState({ missions: true, reminders: true, events: true });
+  const [prefs, setPrefs] = useState({ missions: true, reminders: true, events: true, incognito: false });
   const [label, setLabel] = useState("Emploi du temps ISEP");
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export default function Compte() {
       setName(p.data?.full_name ?? "");
       setOrgs((m.data ?? []).filter((x: any) => x.organizations));
       setToken(t.data?.token ?? null);
-      if (n.data) setPrefs({ missions: n.data.missions, reminders: n.data.reminders, events: n.data.events });
+      if (n.data) setPrefs({ missions: n.data.missions, reminders: n.data.reminders, events: n.data.events, incognito: !!n.data.incognito });
       await loadFeeds();
     })();
   }, [supabase, router, loadFeeds]);
@@ -154,12 +154,18 @@ export default function Compte() {
               <span className="text-[14px] text-muted">{ROLE_LABEL[m.role] ?? m.role}</span>
             </Link>
           ))}
-          <div className="flex gap-2 border-t border-rule pt-3">
-            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} aria-label="Ton nom" />
-            <Button variant="secondary" disabled={!name.trim() || name.trim() === me.full_name} onClick={saveName}>
-              Renommer
-            </Button>
-          </div>
+          {me.name_locked ? (
+            <p className="border-t border-rule pt-3 text-[14px] text-muted">
+              Ton nom officiel, <strong className="text-ink">{me.full_name}</strong>, a été fixé par un administrateur. Demande-lui si tu veux le changer.
+            </p>
+          ) : (
+            <div className="flex gap-2 border-t border-rule pt-3">
+              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} aria-label="Ton nom" />
+              <Button variant="secondary" disabled={!name.trim() || name.trim() === me.full_name} onClick={saveName}>
+                Renommer
+              </Button>
+            </div>
+          )}
         </Card>
 
         <Card className="flex flex-col gap-3 p-5">
@@ -247,7 +253,15 @@ export default function Compte() {
             <Switch checked={prefs.reminders} onChange={(v) => setPref("reminders", v)} label="Rappels d'échéance et retards" />
             <Switch checked={prefs.events} onChange={(v) => setPref("events", v)} label="Annonces, sondages et invitations aux événements" />
           </div>
-          <p className="text-[13px] text-muted">Ces réglages concernent les notifications sur ton téléphone. Tout reste visible dans la cloche.</p>
+          <div className="flex flex-col gap-1 border-t border-rule pt-3">
+            <Switch checked={prefs.incognito} onChange={(v) => setPref("incognito", v)} label="Mode incognito" />
+            <p className="text-[13px] text-muted">
+              {prefs.incognito
+                ? "Activé : sur ton téléphone, tu vois seulement « Nouvelle mission » ou « Rappel », avec une pastille de la couleur de l'asso. Ni le titre, ni le nom de l'asso."
+                : "Masque le titre des missions et le nom des assos dans les notifications du téléphone (pratique pour les listes ou les projets confidentiels)."}
+            </p>
+          </div>
+          <p className="text-[13px] text-muted">Ces réglages concernent les notifications sur ton téléphone. Tout reste visible dans la cloche, une fois connecté.</p>
         </Card>
 
         <Button variant="secondary" onClick={logout} className="self-start">

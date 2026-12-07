@@ -5,8 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/providers";
 import { Logo } from "@/components/brand";
+import { NotifLevelPicker } from "@/components/notif-level";
 import { PALETTE, ROLE_LABEL, colorName, personName, plural } from "@/lib/format";
-import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Loading, Segmented, Sheet, cn, inputClass } from "@/components/ui";
+import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Loading, Segmented, Sheet, Switch, cn, inputClass } from "@/components/ui";
 
 type Tab = "assos" | "comptes" | "vacances";
 const ROLE_ORDER: Record<string, number> = { president: 0, bureau: 1, membre: 2 };
@@ -144,7 +145,6 @@ export default function Admin() {
                 const pres = om.filter((m) => m.role === "president");
                 const pendingPres = invites.filter((i) => i.org_id === o.id && i.org_role === "president");
                 const orgPoles = poles.filter((p) => p.org_id === o.id);
-                const asked = requests.filter((p) => p.requested_org === o.id).length;
                 return (
                   <button
                     key={o.id}
@@ -180,7 +180,6 @@ export default function Admin() {
                       ) : (
                         <span className="font-semibold text-late">personne</span>
                       )}
-                      {asked > 0 && <span className="ml-auto rounded-full bg-brand-soft px-2.5 py-0.5 text-[13px] font-bold text-brand-ink">{plural(asked, "demande", "demandes")}</span>}
                     </span>
                   </button>
                 );
@@ -188,7 +187,7 @@ export default function Admin() {
             </div>
           ))}
 
-        {tab === "comptes" && <PeopleSection people={people} orgs={orgs} onAdd={addToOrg} />}
+        {tab === "comptes" && <PeopleSection people={people} orgs={orgs} onAdd={addToOrg} onCreateOrg={() => setCreating(true)} onChanged={load} />}
         {tab === "vacances" && <HolidaysSection />}
       </div>
 
@@ -337,6 +336,11 @@ function OrgDetailSheet({
               Ouvrir l'asso
             </Link>
           </div>
+
+          <section className="flex flex-col gap-2 rounded-md bg-paper p-3.5">
+            <h3 className="text-[15px] font-bold">Notifications de l'asso</h3>
+            <NotifLevelPicker orgId={org.id} value={org.notif_level} onSaved={onChanged} />
+          </section>
 
           {requests.length > 0 && (
             <section className="flex flex-col gap-2 rounded-md bg-brand-soft/60 p-3.5">
@@ -515,14 +519,15 @@ function CreateOrgSheet({ open, onClose, onCreated }: { open: boolean; onClose: 
 
 // ---------- Comptes : en attente, recherche, ajout à une asso ----------
 
-function PeopleSection({ people, orgs, onAdd }: { people: any[]; orgs: any[]; onAdd: (p: any, orgId: string, role: string) => void }) {
+function PeopleSection({ people, orgs, onAdd, onCreateOrg, onChanged }: { people: any[]; orgs: any[]; onAdd: (p: any, orgId: string, role: string) => void; onCreateOrg: () => void; onChanged: () => void }) {
+  const [naming, setNaming] = useState<any>(null);
   const [view, setView] = useState<"attente" | "tous">("attente");
   const [q, setQ] = useState("");
   const waiting = people.filter((p) => p.requested_at || (p.orgs?.length ?? 0) === 0);
   const query = q.trim().toLowerCase();
   // Une recherche porte sur tous les comptes, quel que soit l'onglet.
   const base = query ? people : view === "attente" ? waiting : people;
-  const list = base.filter((p) => `${p.full_name ?? ""} ${p.email} ${(p.orgs ?? []).map((o: any) => o.name).join(" ")}`.toLowerCase().includes(query));
+  const list = base.filter((p) => `${p.full_name ?? ""} ${p.email} ${(p.orgs ?? []).map((o: any) => o.name).join(" ")} ${p.message ?? ""}`.toLowerCase().includes(query));
   return (
     <Card className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -544,35 +549,116 @@ function PeopleSection({ people, orgs, onAdd }: { people: any[]; orgs: any[]; on
       {query && <p className="text-[13px] text-muted">{plural(list.length, "résultat", "résultats")} parmi tous les comptes</p>}
       {list.length === 0 && <p className="text-[14px] text-muted">{query ? "Aucun compte ne correspond." : "Personne en attente pour l'instant."}</p>}
       {list.map((p) => (
-        <PersonRow key={p.user_id} person={p} orgs={orgs} onAdd={onAdd} />
+        <PersonRow key={p.user_id} person={p} orgs={orgs} onAdd={onAdd} onCreateOrg={onCreateOrg} onRename={() => setNaming(p)} />
       ))}
+      <NameSheet person={naming} onClose={() => setNaming(null)} onSaved={onChanged} />
     </Card>
   );
 }
 
+/** Corriger le nom d'un compte : prénom et nom officiels, que la personne ne pourra plus changer. */
+function NameSheet({ person, onClose, onSaved }: { person: any; onClose: () => void; onSaved: () => void }) {
+  const supabase = useMemo(() => createClient(), []);
+  const toast = useToast();
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const [lock, setLock] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!person) return;
+    // Pré-remplit avec le nom actuel : premier mot = prénom, le reste = nom.
+    const parts = (person.full_name ?? "").trim().split(/\s+/).filter(Boolean);
+    setFirst(parts[0] ?? "");
+    setLast(parts.slice(1).join(" "));
+    setLock(true);
+    setError(null);
+  }, [person]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!first.trim()) return setError("Le prénom est obligatoire.");
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.rpc("admin_set_name", { p_user: person.user_id, p_first: first.trim(), p_last: last.trim(), p_lock: lock });
+    setBusy(false);
+    if (error) return setError(error.message);
+    toast(`Nom enregistré : ${first.trim()} ${last.trim()}`.trim());
+    onClose();
+    onSaved();
+  }
+
+  return (
+    <Sheet open={!!person} onClose={onClose} title="Corriger le nom">
+      {person && (
+        <form onSubmit={save} className="flex flex-col gap-4">
+          <p className="text-[14px] text-muted">
+            Compte {person.email}. Nom actuel : <strong className="text-ink">{person.full_name || "aucun"}</strong>
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Prénom">
+              <input className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} autoComplete="off" autoFocus />
+            </Field>
+            <Field label="Nom">
+              <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} autoComplete="off" />
+            </Field>
+          </div>
+          <Switch checked={lock} onChange={setLock} label="Empêcher la personne de le modifier" />
+          <ErrorText error={error} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={busy}>
+              {busy ? "Enregistrement…" : "Enregistrer le nom"}
+            </Button>
+            <Button variant="link" type="button" onClick={onClose}>
+              Annuler
+            </Button>
+          </div>
+        </form>
+      )}
+    </Sheet>
+  );
+}
+
+const normalize = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+
 const ROLE_NAMES: Record<string, string> = { president: "présidence", bureau: "bureau", membre: "membre" };
 
-function PersonRow({ person, orgs, onAdd }: { person: any; orgs: any[]; onAdd: (p: any, orgId: string, role: string) => void }) {
+function PersonRow({ person, orgs, onAdd, onCreateOrg, onRename }: { person: any; orgs: any[]; onAdd: (p: any, orgId: string, role: string) => void; onCreateOrg: () => void; onRename: () => void }) {
   const mine: any[] = person.orgs ?? [];
   const others = orgs.filter((o) => !mine.some((m) => m.id === o.id));
-  const [org, setOrg] = useState(person.requested_org && others.some((o) => o.id === person.requested_org) ? person.requested_org : others[0]?.id ?? "");
+  // Pré-sélectionne l'asso dont le nom apparaît dans le message de la personne.
+  const guess = others.find((o) => person.message && normalize(person.message).includes(normalize(o.name)));
+  const [org, setOrg] = useState(guess?.id ?? others[0]?.id ?? "");
   const [role, setRole] = useState("membre");
   return (
     <div className="flex flex-col gap-2 border-t border-rule pt-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Avatar person={{ full_name: person.full_name || person.email }} size={34} />
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-bold">{person.full_name || "Nom pas encore renseigné"}</p>
-          <p className="text-[13px] text-muted">{person.email}</p>
+          <p className="text-[15px] font-bold">
+            {person.full_name || "Nom pas encore renseigné"}
+            {person.name_locked && <span className="ml-2 rounded-full bg-paper px-2 py-0.5 text-[11px] font-bold text-muted">Nom officiel</span>}
+          </p>
+          <p className="text-[13px] text-muted">
+            {person.email}{" "}
+            <button type="button" onClick={onRename} className="ml-1 font-bold text-ink underline decoration-brand decoration-2 underline-offset-4">
+              Corriger le nom
+            </button>
+          </p>
         </div>
         {mine.length === 0 && <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[12px] font-bold text-brand-ink">En attente</span>}
         <span className="text-[12px] text-muted">Compte créé le {new Date(person.created_at).toLocaleDateString("fr-FR")}</span>
       </div>
       <p className="text-[14px]">
         {mine.length === 0 ? "Dans aucune asso" : `Dans : ${mine.map((m) => `${m.name} (${ROLE_NAMES[m.role] ?? m.role})`).join(", ")}`}
-        {person.requested_at && <span className="font-semibold text-brand-ink"> · Demande : {person.requested_org_name ?? "pas d'asso choisie"}</span>}
       </p>
-      {person.message && <p className="text-[14px] text-muted">« {person.message} »</p>}
+      {person.requested_at && (
+        <div className="rounded-md border-l-4 border-brand bg-brand-soft/60 px-3 py-2">
+          <p className="text-[12px] font-bold text-brand-ink">Demande du {new Date(person.requested_at).toLocaleDateString("fr-FR")}</p>
+          <p className="whitespace-pre-line text-[14px]">{person.message ? `« ${person.message} »` : "Pas de message."}</p>
+        </div>
+      )}
       {others.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <select className={cn(inputClass, "w-auto min-w-[160px] flex-1")} value={org} onChange={(e) => setOrg(e.target.value)} aria-label={`Asso pour ${person.email}`}>
@@ -590,6 +676,11 @@ function PersonRow({ person, orgs, onAdd }: { person: any; orgs: any[]; onAdd: (
           <Button variant="secondary" disabled={!org} onClick={() => onAdd(person, org, role)}>
             Ajouter à l'asso
           </Button>
+          {(person.orgs?.length ?? 0) === 0 && (
+            <Button variant="link" onClick={onCreateOrg}>
+              Son asso n'existe pas ? Créer l'asso
+            </Button>
+          )}
         </div>
       )}
     </div>

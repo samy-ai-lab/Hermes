@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { NotifLevelPicker } from "@/components/notif-level";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -138,6 +139,11 @@ export default function Settings() {
           >
             Enregistrer
           </Button>
+        </Card>
+
+        <Card className="flex flex-col gap-3 p-5">
+          <h2 className="text-[17px] font-bold">Notifications de l'asso</h2>
+          <NotifLevelPicker orgId={o.org.id} value={o.org.notif_level} onSaved={() => o.reload()} />
         </Card>
 
         <Card className="flex flex-col gap-3 p-5">

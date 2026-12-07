@@ -60,3 +60,11 @@
 - Organigramme respo : uniquement son ou ses pôles, sans la carte du bureau ; chiffres du pôle (en cours, à valider, en retard), missions du pôle avec leur avancement dans le tiroir, glisser-déposer des sous-missions entre les personnes du pôle.
 - Organigramme bureau : bascule « Par pôle » / « Tout voir : qui fait quoi » qui affiche tous les pôles et le travail de chacun d'un coup ; chaque personne affiche ses missions terminées ce mois.
 - Téléphone : sous chaque nom, les missions en cours avec leur échéance.
+
+## V3
+- Inscription discrète : un nouveau compte ne voit plus aucune asso. Il écrit un message (asso, pôle, promo) ; le super admin l'ajoute à l'asso existante ou crée l'asso (raccourci « Son asso n'existe pas ? Créer l'asso »). L'asso est pré-sélectionnée quand son nom apparaît dans le message. `list_orgs_public` ne renvoie plus rien ; `request_join` exige un message et ignore l'asso.
+- Nom officiel : le super admin corrige le prénom et le nom d'un compte (« Corriger le nom ») et peut empêcher la personne de le modifier (`profiles.name_locked`, protégé par un trigger, y compris contre une modification directe de la table).
+- Mode incognito (Mon compte) : sur le téléphone, la notification dit seulement « Nouvelle mission », « Rappel », « Nouvelle annonce » ou « Du nouveau », précédée d'une pastille emoji de la couleur de l'asso (`color_dot`). Ni titre, ni nom d'asso, et le lien ouvert est /notifications. Le masquage est fait dans la base, avant l'envoi.
+- Insistance des notifications par asso (`organizations.notif_level`), réglée par la présidence (Réglages) ou le super admin (fiche de l'asso) : discret (push seulement pour une mission reçue ou un rendu à valider, aucun rappel), normal (comme avant), insistant (rappels J-5, J-2, veille, jour J, puis chaque jour de retard ; bureau prévenu 3 jours de suite). Toutes les notifications restent dans la cloche.
+- Sécurité : plus aucune fonction de la base n'est exécutable sans être connecté (droit retiré à PUBLIC et anon, gardé pour authenticated et service_role).
+- Vérification avant V3 : chaque appel de l'appli correspond à une fonction ou une table existante ; tous les scénarios de test (missions, respos, missions perso, alternance, agenda, canal, sondages, comptes) repassés sur une base neuve.

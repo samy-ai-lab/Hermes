@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { AnimatePresence, motion } from "motion/react";
@@ -411,7 +412,7 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
                       const ch = o.childrenOf(m.id);
                       const done = ch.filter((c) => c.status === "valide").length;
                       return (
-                        <a key={m.id} href={`/org/${o.org.id}/mission/${m.id}`} className="flex flex-col gap-1.5 rounded-md bg-ink-2 px-3 py-2.5 hover:bg-[#33437A]">
+                        <Link key={m.id} href={`/org/${o.org.id}/mission/${m.id}`} className="flex flex-col gap-1.5 rounded-md bg-ink-2 px-3 py-2.5 hover:bg-[#33437A]">
                           <span className="text-[14px] font-bold leading-tight">{m.title}</span>
                           <span className="flex items-center gap-2">
                             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-line">
@@ -419,7 +420,7 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
                             </span>
                             <span className="text-[12px] text-ink-muted">{ch.length ? `${done}/${ch.length}` : "À découper"}</span>
                           </span>
-                        </a>
+                        </Link>
                       );
                     })}
                   </div>
@@ -744,11 +745,11 @@ function MiniWork({ work }: { work: any[] }) {
   return (
     <span className="mt-1.5 flex flex-col gap-1">
       {work.slice(0, 2).map((m) => (
-        <a key={m.id} href={`/org/${o.org.id}/mission/${m.id}`} className="flex min-w-0 items-center gap-2 text-[13px]">
+        <Link key={m.id} href={`/org/${o.org.id}/mission/${m.id}`} className="flex min-w-0 items-center gap-2 text-[13px]">
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: o.colorOf(m) }} />
           <span className="truncate font-semibold">{m.title}</span>
           <span className={cn("shrink-0", isLate(m) ? "font-bold text-late" : "text-muted")}>{m.due_at ? shortDay(m.due_at) : ""}</span>
-        </a>
+        </Link>
       ))}
       {work.length > 2 && <span className="pl-4 text-[12px] text-muted">et {work.length - 2} autre{work.length > 3 ? "s" : ""}</span>}
     </span>
