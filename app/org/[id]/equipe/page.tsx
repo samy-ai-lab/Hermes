@@ -464,15 +464,21 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
           {visiblePoles.length > 0 && (
             <>
               <div aria-hidden="true" className="h-5 w-0.5 bg-ink" />
-              {visiblePoles.length > 1 && (
-                <div aria-hidden="true" className="h-0.5 bg-ink" style={{ width: `${100 - 100 / visiblePoles.length}%` }} />
-              )}
             </>
           )}
           <div className="grid w-full gap-5" style={{ gridTemplateColumns: `repeat(${Math.max(1, visiblePoles.length)}, minmax(0, 1fr))` }}>
-            {visiblePoles.map((p) => (
+            {visiblePoles.map((p, i) => (
               <div key={p.id} className="flex flex-col items-center">
-                <div aria-hidden="true" className="h-4 w-0.5 bg-ink" />
+                {/* Trait horizontal calculé par colonne : il rejoint toujours le centre de chaque pôle, quel que soit l'écart entre colonnes. */}
+                <div aria-hidden="true" className="relative h-4 w-full">
+                  {visiblePoles.length > 1 && (
+                    <span
+                      className="absolute top-0 h-0.5 bg-ink"
+                      style={{ left: i === 0 ? "50%" : "-10px", right: i === visiblePoles.length - 1 ? "50%" : "-10px" }}
+                    />
+                  )}
+                  <span className="absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-ink" />
+                </div>
                 <PoleHeader pole={p} open={openPole === p.id} onToggle={() => setOpenPole(openPole === p.id ? null : p.id)} active={active} allowed={allowed} />
                 <div aria-hidden="true" className={cn("h-4 w-0.5", openPole === p.id ? "bg-ink" : "bg-transparent")} />
               </div>
