@@ -45,14 +45,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const side: NavItem[] = [
     ...(canTeam ? [{ href: `${base}/equipe`, label: "Organigramme", icon: "organigramme", match: is("equipe") }] : []),
     { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch },
+    { href: `${base}/annonces`, label: "Annonces", icon: "annonces", match: is("annonces") },
     { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
     ...(!canTeam ? [{ href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") }] : []),
     ...(o.isStaff ? [{ href: `${base}/bilan`, label: "Bilan", icon: "bilan", match: is("bilan") }] : []),
     ...(o.isPresident ? [{ href: `${base}/reglages`, label: "Réglages", icon: "reglages", match: is("reglages") }] : []),
   ];
-  // Téléphone : quatre onglets au plus.
+  // Téléphone : cinq onglets au plus.
   const tabs: NavItem[] = [
     { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch },
+    { href: `${base}/annonces`, label: "Annonces", icon: "annonces", match: is("annonces") },
     { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
     { href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") },
     ...(o.isStaff ? [{ href: `${base}/bilan`, label: "Bilan", icon: "bilan", match: is("bilan") }] : []),

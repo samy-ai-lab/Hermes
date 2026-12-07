@@ -12,9 +12,16 @@ Next.js + Supabase + Vercel. Plan complet : voir le document « plan-appli-gesti
 - **Découpage par IA** des missions de pôle (facultatif, à activer dans les réglages de l'asso).
 - **Comptes libres** : chacun crée son compte (Google ou code e-mail) et demande l'asso qu'il veut rejoindre ; le super admin voit les comptes en attente dans l'administration et les ajoute.
 - **Invitations par e-mail** : le président invite une adresse, la personne reçoit un e-mail (modèle « Invite user » de Supabase, texte dans `supabase/emails/invite-user.html`).
+- **Alternants** : dans Mon compte, « Je suis alternant·e » permet d'indiquer ses jours et horaires en entreprise ; ils apparaissent chaque semaine dans « Ma semaine » et comptent comme occupés dans l'agenda de l'équipe.
+- **Annonces** : canal par asso où le bureau publie des informations (avec mise en avant « importante ») et des sondages ; un événement créé avec « Prévenir dans le canal » y apparaît et chaque membre peut répondre Je viens ou Je ne viens pas. La dernière annonce s'affiche en haut de « Mes missions ».
+- **Indisponibilités perso** : soirée, anniversaire, colles (ponctuelles ou chaque semaine), ajoutées depuis « Ma semaine » ; le bureau voit seulement « occupé ».
+- **Alternance** : réglée une fois puis repliée en résumé ; semaines entières en entreprise pendant les vacances scolaires (dates saisies par le super admin) ou sur des périodes ajoutées à la main.
+- **Administration** : vue des assos (membres, pôles, missions en cours, présidence), fiche détaillée par asso (membres par rôle, changement de rôle, retrait, invitations, suppression), comptes en attente avec recherche, vacances scolaires.
 - Toujours là : push sur téléphone, relances automatiques J-2, jour J et retard, bilan « qui a fait quoi ».
 
-**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`, `0007_comptes_en_attente.sql`.
+**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`, `0007_comptes_en_attente.sql`, `0008_alternance.sql`, `0009_annonces_agenda.sql`.
+
+**Où en est ma base ?** Colle `supabase/VERIFIER-LA-BASE.sql` dans le SQL Editor : il liste chaque étape (OK ou A FAIRE) et le fichier ou la commande à lancer. Il ne modifie rien.
 
 **Configuration des push et des calendriers** (une fois, après les migrations) :
 ```sql

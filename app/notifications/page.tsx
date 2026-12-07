@@ -8,6 +8,7 @@ import { Empty, Loading, cn } from "@/components/ui";
 
 function hrefOf(n: any) {
   if (n.type === "join_request") return "/admin";
+  if ((n.type === "announcement" || n.type === "event_announce") && n.org_id) return `/org/${n.org_id}/annonces`;
   if (n.type?.startsWith("event") && n.org_id) return `/org/${n.org_id}/agenda`;
   if (n.mission_id && n.org_id) return `/org/${n.org_id}/mission/${n.mission_id}`;
   if (n.org_id) return `/org/${n.org_id}`;

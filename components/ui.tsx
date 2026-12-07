@@ -7,7 +7,10 @@ import { PALETTE, initials, missionStatus, personName, type Tone } from "@/lib/f
 import { WingMark } from "@/components/brand";
 
 export function cn(...parts: (string | false | null | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
+  const tokens = parts.filter(Boolean).join(" ").split(/\s+/).filter(Boolean);
+  // Une largeur donnée après coup (w-auto, w-[150px]…) remplace le w-full des champs.
+  const lastWidth = tokens.reduce((acc, t, i) => (/^w-/.test(t) ? i : acc), -1);
+  return tokens.filter((t, i) => !(t === "w-full" && lastWidth > i)).join(" ");
 }
 
 // ---------- Avatar ----------
@@ -278,7 +281,7 @@ export function Sheet({
             aria-labelledby={titleId}
             className={cn(
               "max-h-[92dvh] w-full overflow-y-auto rounded-t-[28px] bg-white pb-[env(safe-area-inset-bottom)] lg:rounded-xl",
-              wide ? "lg:max-w-2xl" : "lg:max-w-lg"
+              wide ? "lg:max-w-3xl" : "lg:max-w-lg"
             )}
             initial={{ y: 60, opacity: 0.6 }}
             animate={{ y: 0, opacity: 1 }}
@@ -350,6 +353,7 @@ const ICON_PATHS: Record<string, string> = {
   bilan: "M6 20v-6 M12 20V8 M18 20v-9",
   organigramme: "M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4",
   reglages: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19 12l2-1-1-3-2 .2-1.5-1.5L16.7 4l-3-1-1 2h-1.4l-1-2-3 1 .2 2.7L6 8.2 4 8 3 11l2 1v1.4l-2 1 1 3 2-.2 1.5 1.5L7.3 20l3 1 1-2h1.4l1 2 3-1-.2-2.7 1.5-1.5 2 .2 1-3-2-1z",
+  annonces: "M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z M15.5 8.5a5 5 0 0 1 0 7 M18.5 5.5a9 9 0 0 1 0 13",
   bell: "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.94 1.94 0 0 0 3.4 0",
   back: "M15 18l-6-6 6-6",
   chevron: "M9 6l6 6-6 6",

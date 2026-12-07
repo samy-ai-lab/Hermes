@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/providers";
 import { PushSetup } from "@/components/push-setup";
+import { WorkStudy } from "@/components/work-study";
 import { Avatar, Button, Card, ConfirmSheet, ErrorText, Field, Loading, Switch, inputClass } from "@/components/ui";
 import { ROLE_LABEL, formatDateTime, personName } from "@/lib/format";
 
@@ -199,6 +200,7 @@ export default function Compte() {
               </Button>
             </form>
           )}
+          <WorkStudy />
         </Card>
 
         <Card className="flex flex-col gap-3 p-5">
@@ -243,7 +245,7 @@ export default function Compte() {
           <div className="flex flex-col gap-1 border-t border-rule pt-3">
             <Switch checked={prefs.missions} onChange={(v) => setPref("missions", v)} label="Missions : confiées, rendues, validées, corrections" />
             <Switch checked={prefs.reminders} onChange={(v) => setPref("reminders", v)} label="Rappels d'échéance et retards" />
-            <Switch checked={prefs.events} onChange={(v) => setPref("events", v)} label="Invitations aux événements" />
+            <Switch checked={prefs.events} onChange={(v) => setPref("events", v)} label="Annonces, sondages et invitations aux événements" />
           </div>
           <p className="text-[13px] text-muted">Ces réglages concernent les notifications sur ton téléphone. Tout reste visible dans la cloche.</p>
         </Card>

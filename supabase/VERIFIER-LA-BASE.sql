@@ -1,0 +1,80 @@
+-- Hermes : où en est ta base de données ?
+-- Colle tout ce fichier dans Supabase > SQL Editor > New query, puis clique sur Run.
+-- Il ne modifie rien dans tes données : il regarde ce qui existe et te dit quoi lancer.
+-- Les lignes « A FAIRE » indiquent, dans l'ordre, le fichier de supabase/migrations/ à exécuter
+-- (ou la commande à coller). Fais-les de haut en bas, puis relance ce fichier : tout doit être OK.
+-- Attention : ne relance pas une migration déjà marquée OK (sauf la 0009, qui peut être relancée).
+
+-- Lit une valeur sans planter si la table n'existe pas encore.
+create or replace function pg_temp.hermes_q(q text)
+returns boolean language plpgsql as $$
+declare v boolean;
+begin
+  execute q into v;
+  return coalesce(v, false);
+exception when undefined_table or undefined_column or invalid_schema_name then
+  return false;
+end;
+$$;
+
+create or replace function pg_temp.hermes_verifier()
+returns table ("N°" int, "Étape" text, "État" text, "Que faire" text)
+language plpgsql as $$
+declare
+  r record;
+  ok boolean;
+begin
+  for r in
+    select * from (values
+      (1, '0001 Schéma de base', 'table', 'public.missions', 'Exécute 0001_schema.sql'),
+      (2, '0002 Nom à l''inscription', 'func', 'public.set_my_name(text)', 'Exécute 0002_set_my_name.sql'),
+      (3, '0003 Missions (confier, valider, clôturer)', 'func', 'public.close_mission(uuid)', 'Exécute 0003_workflow.sql'),
+      (4, '0004 Rendus et notifications push', 'func', 'public.submit_mission(uuid,text,text,text)', 'Exécute 0004_v1.sql'),
+      (5, '0005 V2 : agenda et calendriers', 'table', 'public.calendar_feeds', 'Exécute 0005_v2.sql'),
+      (6, '0006 V2 : réattribuer, découpage IA', 'func', 'public.reassign_mission(uuid,uuid)', 'Exécute 0006_v2_interface.sql'),
+      (7, '0007 Comptes en attente (administration)', 'table', 'public.join_requests', 'Exécute 0007_comptes_en_attente.sql'),
+      (8, '0008 Alternance', 'table', 'public.work_study', 'Exécute 0008_alternance.sql'),
+      (9, '0009 Annonces, sondages, indisponibilités, vacances', 'table', 'public.announcements', 'Exécute 0009_annonces_agenda.sql')
+    ) as t(n, etape, kind, obj, todo)
+  loop
+    ok := case when r.kind = 'table' then to_regclass(r.obj) is not null else to_regprocedure(r.obj) is not null end;
+    "N°" := r.n; "Étape" := r.etape; "État" := case when ok then 'OK' else 'A FAIRE' end; "Que faire" := case when ok then '' else r.todo end;
+    return next;
+  end loop;
+
+  -- Réglages
+  ok := pg_temp.hermes_q($q$select count(*) > 0 from public.app_config where key = 'push_url' and value like 'https://%'$q$);
+  "N°" := 10; "Étape" := 'Réglage : adresse des notifications push'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "Que faire" := case when ok then '' else 'Ajoute push_url dans app_config (voir le README, section Configuration des push)' end;
+  return next;
+
+  ok := pg_temp.hermes_q($q$select count(*) > 0 from public.app_config where key = 'push_secret' and length(value) >= 16$q$);
+  "N°" := 11; "Étape" := 'Réglage : secret des notifications push'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "Que faire" := case when ok then '' else 'Ajoute push_secret dans app_config (même valeur que PUSH_WEBHOOK_SECRET sur Vercel)' end;
+  return next;
+
+  ok := pg_temp.hermes_q($q$select count(*) > 0 from public.app_config where key = 'calendar_sync_url' and value like 'https://%'$q$);
+  "N°" := 12; "Étape" := 'Réglage : relecture des calendriers toutes les 2 h'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "Que faire" := case when ok then '' else 'Exécute : insert into app_config (key, value) values (''calendar_sync_url'', ''https://hermes-q4eh.vercel.app/api/calendar/sync'') on conflict (key) do update set value = excluded.value;' end;
+  return next;
+
+  -- Tâches programmées
+  ok := pg_temp.hermes_q($q$select count(*) > 0 from cron.job where jobname = 'hermes-reminders'$q$);
+  "N°" := 13; "Étape" := 'Rappels automatiques (toutes les heures)'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "Que faire" := case when ok then '' else 'Exécute : select cron.schedule(''hermes-reminders'', ''0 * * * *'', ''select public.send_reminders()'');' end;
+  return next;
+
+  ok := pg_temp.hermes_q($q$select count(*) > 0 from cron.job where jobname = 'hermes-calendar-sync'$q$);
+  "N°" := 14; "Étape" := 'Relecture automatique des calendriers'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "Que faire" := case when ok then '' else 'Exécute : select cron.schedule(''hermes-calendar-sync'', ''15 */2 * * *'', ''select public.request_calendar_sync()'');' end;
+  return next;
+
+  -- Comptes
+  ok := pg_temp.hermes_q($q$select count(*) > 0 from public.profiles where is_super_admin$q$);
+  "N°" := 15; "Étape" := 'Super admin connecté au moins une fois'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "Que faire" := case when ok then '' else 'Connecte-toi à Hermes avec l''adresse super admin (table app_settings)' end;
+  return next;
+end;
+$$;
+
+select * from pg_temp.hermes_verifier();

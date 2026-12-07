@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Segmented, SectionTitle, Sheet, cn, inputClass } from "@/components/ui";
+import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Segmented, SectionTitle, Sheet, Switch, cn, inputClass } from "@/components/ui";
 import { hourLabel, isOpen, longDay, personName, plural, shortDay } from "@/lib/format";
 import { DAY_END, DAY_START, addDays, addHours, dayIndex, sameDay, slotRows, startOfWeek, weekDays, weekLabel } from "@/lib/week";
 
@@ -14,7 +14,7 @@ const HOURS = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + 
 const ROW = 22; // hauteur d'une demi-heure, en pixels
 const DAY_SHORT = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
-type Item = { kind: "cours" | "creneau" | "evenement"; title: string; starts_at: string; ends_at: string; mission_id: string | null; color: string | null };
+type Item = { kind: "cours" | "entreprise" | "perso" | "creneau" | "evenement"; title: string; starts_at: string; ends_at: string; mission_id: string | null; color: string | null; ref_id: string | null };
 
 export default function AgendaPage() {
   const o = useOrg();
@@ -73,7 +73,7 @@ function MyWeek({ monday }: { monday: Date }) {
   const [items, setItems] = useState<Item[]>([]);
   const [hasFeed, setHasFeed] = useState<boolean | null>(null);
   const [invites, setInvites] = useState<any[]>([]);
-  const [reserve, setReserve] = useState<null | { start: Date }>(null);
+  const [reserve, setReserve] = useState<null | { start: Date; mode?: "perso" | "mission" }>(null);
   const [free, setFree] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const [day, setDay] = useState(() => {
@@ -130,11 +130,15 @@ function MyWeek({ monday }: { monday: Date }) {
   async function freeSlot() {
     if (!free) return;
     setBusy(true);
-    const { error } = await supabase.from("work_blocks").delete().eq("user_id", meId).eq("mission_id", free.mission_id).eq("starts_at", free.starts_at);
+    const { error } =
+      free.kind === "perso"
+        ? await supabase.from("personal_events").delete().eq("id", free.ref_id)
+        : await supabase.from("work_blocks").delete().eq("user_id", meId).eq("mission_id", free.mission_id).eq("starts_at", free.starts_at);
     setBusy(false);
+    const kind = free.kind;
     setFree(null);
     if (error) return toast(error.message, "error");
-    toast("Créneau libéré");
+    toast(kind === "perso" ? "Indisponibilité supprimée" : "Créneau libéré");
     load();
   }
 
@@ -146,7 +150,7 @@ function MyWeek({ monday }: { monday: Date }) {
       {hasFeed === false && (
         <Card className="flex flex-col gap-2 p-4 lg:flex-row lg:items-center">
           <p className="flex-1 text-[15px]">
-            Ajoute ton emploi du temps pour voir tes cours ici. Le bureau verra seulement si tu es disponible, jamais le détail.
+            Ajoute ton emploi du temps (et tes jours en entreprise si tu es alternant·e) pour voir tes cours ici. Le bureau verra seulement si tu es disponible, jamais le détail.
           </p>
           <Link href="/compte" className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink px-4 text-[15px] font-bold text-white">
             Ajouter mon calendrier
@@ -195,6 +199,12 @@ function MyWeek({ monday }: { monday: Date }) {
             ))}
           </div>
 
+          <div className="mt-3 hidden items-center justify-between gap-3 lg:flex">
+            <p className="text-[13px] text-muted">Clique sur une heure libre pour noter une indisponibilité ou réserver du temps pour une mission.</p>
+            <Button variant="secondary" onClick={() => setReserve({ start: new Date(days[0].getFullYear(), days[0].getMonth(), days[0].getDate(), 20), mode: "perso" })}>
+              Je ne suis pas dispo
+            </Button>
+          </div>
           {/* Grille horaire (ordinateur) */}
           <div className="relative mt-3 hidden lg:block">
             <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))]" style={{ gridTemplateRows: `repeat(${HOURS.length * 2}, ${ROW}px)` }}>
@@ -256,34 +266,43 @@ function MyWeek({ monday }: { monday: Date }) {
             <button
               key={i}
               type="button"
-              disabled={it.kind !== "creneau"}
+              disabled={it.kind !== "creneau" && it.kind !== "perso"}
               onClick={() => setFree(it)}
               className="flex min-h-12 items-center gap-3 border-t border-rule py-2 text-left first:border-t-0"
             >
               <span className="w-[92px] shrink-0 text-[14px] text-muted">
                 {hourLabel(it.starts_at)} – {hourLabel(it.ends_at)}
               </span>
-              <span aria-hidden="true" className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: it.kind === "cours" ? "#C9D0DD" : it.kind === "evenement" ? "#14213D" : it.color ?? "#2F5BEA" }} />
+              <span aria-hidden="true" className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: it.kind === "cours" ? "#C9D0DD" : it.kind === "entreprise" ? "#FF6B3D" : it.kind === "perso" ? "#7A4A00" : it.kind === "evenement" ? "#14213D" : it.color ?? "#2F5BEA" }} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-bold">{it.title}</span>
-                <span className="block text-[13px] text-muted">{it.kind === "cours" ? "Cours" : it.kind === "evenement" ? "Événement" : "Créneau réservé, touche pour le libérer"}</span>
+                <span className="block text-[13px] text-muted">{it.kind === "cours" ? "Cours" : it.kind === "entreprise" ? "Alternance" : it.kind === "perso" ? "Indisponible, touche pour supprimer" : it.kind === "evenement" ? "Événement" : "Créneau réservé, touche pour le libérer"}</span>
               </span>
             </button>
           ))}
-          {myMissions.length > 0 && (
-            <Button variant="secondary" className="mt-3" onClick={() => setReserve({ start: new Date(days[day].getFullYear(), days[day].getMonth(), days[day].getDate(), 18) })}>
-              Réserver un créneau ce jour-là
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setReserve({ start: new Date(days[day].getFullYear(), days[day].getMonth(), days[day].getDate(), 20), mode: "perso" })}>
+              Je ne suis pas dispo
             </Button>
-          )}
+            {myMissions.length > 0 && (
+              <Button variant="secondary" onClick={() => setReserve({ start: new Date(days[day].getFullYear(), days[day].getMonth(), days[day].getDate(), 18), mode: "mission" })}>
+                Réserver du temps pour une mission
+              </Button>
+            )}
+          </div>
         </Card>
       </div>
 
       <ReserveSheet target={reserve} missions={myMissions} onClose={() => setReserve(null)} onDone={load} />
       <ConfirmSheet
         open={!!free}
-        title="Libérer ce créneau ?"
-        message={free ? `${free.title}, ${shortDay(free.starts_at)} de ${hourLabel(free.starts_at)} à ${hourLabel(free.ends_at)}.` : ""}
-        confirmLabel="Libérer le créneau"
+        title={free?.kind === "perso" ? "Supprimer cette indisponibilité ?" : "Libérer ce créneau ?"}
+        message={
+          free
+            ? `${free.title}, ${shortDay(free.starts_at)} de ${hourLabel(free.starts_at)} à ${hourLabel(free.ends_at)}.${free.kind === "perso" ? " Si elle revient chaque semaine, elle est retirée de toutes les semaines." : ""}`
+            : ""
+        }
+        confirmLabel={free?.kind === "perso" ? "Supprimer" : "Libérer le créneau"}
         busy={busy}
         onClose={() => setFree(null)}
         onConfirm={freeSlot}
@@ -325,6 +344,20 @@ function RouteRow({ m, start, end, endsHere, startsHere }: { m: any; start: numb
 
 function WeekBlock({ it, style, onFree }: { it: Item; style: React.CSSProperties; onFree: () => void }) {
   const base = "z-10 m-px overflow-hidden rounded-[7px] px-1.5 py-0.5 text-left text-[12px] leading-tight";
+  if (it.kind === "perso")
+    return (
+      <button type="button" onClick={onFree} className={cn(base, "border-l-[3px] border-wait bg-wait-soft text-wait")} style={style} aria-label={`${it.title}, supprimer cette indisponibilité`}>
+        <strong className="block truncate font-semibold">{it.title}</strong>
+        {hourLabel(it.starts_at)}
+      </button>
+    );
+  if (it.kind === "entreprise")
+    return (
+      <div className={cn(base, "pointer-events-none border-l-[3px] border-brand bg-brand-soft text-brand-ink")} style={style}>
+        <strong className="block truncate font-semibold">Entreprise</strong>
+        {hourLabel(it.starts_at)} – {hourLabel(it.ends_at)}
+      </div>
+    );
   if (it.kind === "cours")
     return (
       <div className={cn(base, "pointer-events-none bg-[#E3E7EF] text-[#3B4560]")} style={style}>
@@ -347,73 +380,174 @@ function WeekBlock({ it, style, onFree }: { it: Item; style: React.CSSProperties
   );
 }
 
-function ReserveSheet({ target, missions, onClose, onDone }: { target: null | { start: Date }; missions: any[]; onClose: () => void; onDone: () => void }) {
+const PERSO_IDEAS = ["Soirée", "Anniversaire", "Colle", "Rendez-vous", "Sport", "Week-end"];
+const toDateInput = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Ajouter dans ma semaine : une indisponibilité perso, ou du temps réservé pour une mission. */
+function ReserveSheet({
+  target,
+  missions,
+  onClose,
+  onDone,
+}: {
+  target: null | { start: Date; mode?: "perso" | "mission" };
+  missions: any[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const o = useOrg();
   const toast = useToast();
   const supabase = useMemo(() => createClient(), []);
+  const [mode, setMode] = useState<"perso" | "mission">("perso");
   const [mission, setMission] = useState("");
-  const [time, setTime] = useState("18:00");
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  const [from, setFrom] = useState("20:00");
+  const [to, setTo] = useState("23:00");
   const [hours, setHours] = useState(1);
+  const [weekly, setWeekly] = useState(false);
+  const [until, setUntil] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!target) return;
+    const hh = target.start.getHours();
+    setMode(target.mode ?? (missions.length ? "mission" : "perso"));
     setMission(missions[0]?.id ?? "");
-    setTime(`${String(target.start.getHours()).padStart(2, "0")}:00`);
+    setTitle("");
+    setDate(toDateInput(target.start));
+    setFrom(`${String(hh).padStart(2, "0")}:00`);
+    setTo(`${String(Math.min(hh + (target.mode === "perso" ? 3 : 1), 23)).padStart(2, "0")}:${hh + 3 > 23 && target.mode === "perso" ? "59" : "00"}`);
     setHours(1);
+    setWeekly(false);
+    setUntil("");
     setError(null);
   }, [target, missions]);
 
+  const overnight = to <= from;
+
   async function save() {
-    if (!target || !mission) return setError("Choisis la mission.");
-    const [h, mi] = time.split(":").map(Number);
-    const start = new Date(target.start.getFullYear(), target.start.getMonth(), target.start.getDate(), h, mi);
-    setBusy(true);
-    const { error } = await supabase.from("work_blocks").insert({ user_id: o.me.id, mission_id: mission, starts_at: start.toISOString(), ends_at: addHours(start, hours).toISOString() });
-    setBusy(false);
-    if (error) return setError(error.message);
-    toast("Créneau réservé");
+    if (!target) return;
+    setError(null);
+    const [y, mo, d] = date.split("-").map(Number);
+    const [h1, m1] = from.split(":").map(Number);
+    const start = new Date(y, mo - 1, d, h1, m1);
+    if (mode === "mission") {
+      if (!mission) return setError("Choisis la mission.");
+      setBusy(true);
+      const { error } = await supabase.from("work_blocks").insert({ user_id: o.me.id, mission_id: mission, starts_at: start.toISOString(), ends_at: addHours(start, hours).toISOString() });
+      setBusy(false);
+      if (error) return setError(error.message);
+      toast("Créneau réservé");
+    } else {
+      if (!title.trim()) return setError("Donne un nom : soirée, colle, anniversaire…");
+      const [h2, m2] = to.split(":").map(Number);
+      const end = new Date(y, mo - 1, d + (overnight ? 1 : 0), h2, m2);
+      setBusy(true);
+      const { error } = await supabase.from("personal_events").insert({
+        user_id: o.me.id,
+        title: title.trim(),
+        starts_at: start.toISOString(),
+        ends_at: end.toISOString(),
+        weekly,
+        until: weekly && until ? until : null,
+      });
+      setBusy(false);
+      if (error) return setError(error.message);
+      toast(weekly ? "Indisponibilité ajoutée, chaque semaine" : "Indisponibilité ajoutée");
+    }
     onDone();
     onClose();
   }
 
   return (
-    <Sheet open={!!target} onClose={onClose} title={target ? `Réserver un créneau, ${longDay(target.start.toISOString())}` : ""}>
-      {missions.length === 0 ? (
-        <p className="text-[15px] text-muted">Aucune mission en cours à qui réserver du temps.</p>
-      ) : (
-        <div className="flex flex-col gap-3.5">
-          <p className="text-[14px] text-muted">Le créneau apparaît dans ta semaine. Pour le bureau, tu seras simplement occupé.</p>
-          <Field label="Pour quelle mission">
-            <select className={inputClass} value={mission} onChange={(e) => setMission(e.target.value)}>
-              {missions.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.title}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Début">
-              <input type="time" step={1800} className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
+    <Sheet open={!!target} onClose={onClose} title={mode === "perso" ? "Je ne suis pas dispo" : "Réserver du temps pour une mission"}>
+      <div className="flex flex-col gap-3.5">
+        {missions.length > 0 && (
+          <Segmented
+            label="Que veux-tu ajouter"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "perso", label: "Indisponible" },
+              { value: "mission", label: "Pour une mission" },
+            ]}
+          />
+        )}
+
+        {mode === "perso" ? (
+          <>
+            <p className="text-[14px] text-muted">Soirée, anniversaire, colle… Le bureau verra seulement que tu es occupé·e, jamais le nom.</p>
+            <Field label="C'est quoi ?">
+              <input className={inputClass} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Anniversaire de Léa" />
             </Field>
-            <Field label="Durée">
-              <select className={inputClass} value={hours} onChange={(e) => setHours(Number(e.target.value))}>
-                {[0.5, 1, 1.5, 2, 3, 4].map((x) => (
-                  <option key={x} value={x}>
-                    {x < 1 ? "30 min" : `${String(x).replace(".5", "h30").replace(/^(\d)$/, "$1h")}`}
+            <div className="flex flex-wrap gap-1.5">
+              {PERSO_IDEAS.map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  onClick={() => setTitle(x)}
+                  className={cn("min-h-9 rounded-full px-3 text-[13px] font-semibold", title === x ? "bg-ink text-white" : "bg-paper text-ink hover:bg-ink-muted")}
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
+            <Field label="Jour">
+              <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="De">
+                <input type="time" step={900} className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} />
+              </Field>
+              <Field label="À" hint={overnight ? "Finit le lendemain" : undefined}>
+                <input type="time" step={900} className={inputClass} value={to} onChange={(e) => setTo(e.target.value)} />
+              </Field>
+            </div>
+            <Switch checked={weekly} onChange={setWeekly} label="Chaque semaine (colles, entraînement…)" />
+            {weekly && (
+              <Field label="Jusqu'au (facultatif)">
+                <input type="date" className={inputClass} value={until} min={date} onChange={(e) => setUntil(e.target.value)} />
+              </Field>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-[14px] text-muted">Le créneau apparaît dans ta semaine. Pour le bureau, tu seras simplement occupé·e.</p>
+            <Field label="Pour quelle mission">
+              <select className={inputClass} value={mission} onChange={(e) => setMission(e.target.value)}>
+                {missions.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.title}
                   </option>
                 ))}
               </select>
             </Field>
-          </div>
-          <ErrorText error={error} />
-          <Button onClick={save} disabled={busy}>
-            {busy ? "Réservation…" : "Réserver le créneau"}
-          </Button>
-        </div>
-      )}
+            <Field label="Jour">
+              <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Début">
+                <input type="time" step={1800} className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} />
+              </Field>
+              <Field label="Durée">
+                <select className={inputClass} value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+                  {[0.5, 1, 1.5, 2, 3, 4].map((x) => (
+                    <option key={x} value={x}>
+                      {x < 1 ? "30 min" : `${String(x).replace(".5", "h30").replace(/^(\d)$/, "$1h")}`}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </>
+        )}
+        <ErrorText error={error} />
+        <Button onClick={save} disabled={busy}>
+          {busy ? "Enregistrement…" : mode === "perso" ? "Ajouter à ma semaine" : "Réserver le créneau"}
+        </Button>
+      </div>
     </Sheet>
   );
 }
@@ -675,6 +809,7 @@ function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; u
   const [people, setPeople] = useState<{ user_id: string; full_name: string; status: string }[]>([]);
   const [title, setTitle] = useState("");
   const [place, setPlace] = useState("");
+  const [announce, setAnnounce] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -683,6 +818,7 @@ function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; u
     setMinutes(60);
     setTitle("");
     setPlace("");
+    setAnnounce(true);
     setError(null);
   }, [start]);
 
@@ -716,10 +852,11 @@ function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; u
       p_end: end.toISOString(),
       p_users: users,
       p_place: place || null,
+      p_announce: announce,
     });
     setBusy(false);
     if (error) return setError(error.message);
-    toast(`Événement créé. ${plural(users.length, "personne invitée", "personnes invitées")}.`);
+    toast(announce ? "Événement créé et annoncé dans le canal" : `Événement créé. ${plural(users.length, "personne invitée", "personnes invitées")}.`);
     onCreated();
     onClose();
   }
@@ -758,9 +895,13 @@ function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; u
             <Field label="Lieu (facultatif)">
               <input className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Salle N16" />
             </Field>
+            <Switch checked={announce} onChange={setAnnounce} label="Prévenir dans le canal d'annonces" />
+            <p className="-mt-2 text-[13px] text-muted">
+              {announce ? "Tous les membres de l'asso le voient dans les annonces et peuvent répondre Je viens ou Je ne viens pas." : "Seules les personnes sélectionnées sont invitées."}
+            </p>
             <ErrorText error={error} />
-            <Button onClick={create} disabled={busy || users.length === 0}>
-              {busy ? "Création…" : `Créer et inviter ${plural(users.length, "personne", "personnes")}`}
+            <Button onClick={create} disabled={busy || (users.length === 0 && !announce)}>
+              {busy ? "Création…" : announce ? "Créer et annoncer l'événement" : `Créer et inviter ${plural(users.length, "personne", "personnes")}`}
             </Button>
           </div>
         ) : (

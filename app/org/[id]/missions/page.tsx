@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useOrg } from "@/lib/org-context";
 import { MissionRow, NewMissionSheet, UrgentMissionCard } from "@/components/missions";
+import { PostCard, useFeed } from "@/components/announcements";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Button, Empty, Segmented, SectionTitle } from "@/components/ui";
 import { firstName, isLate, isOpen, plural } from "@/lib/format";
@@ -80,6 +81,8 @@ export default function MissionsPage() {
           />
         )}
 
+        {view === "miennes" && <LatestAnnouncement />}
+
         {view === "miennes" && (
           <>
             {mine.length === 0 && <Empty>Aucune mission ne t'est confiée pour l'instant.</Empty>}
@@ -139,5 +142,18 @@ export default function MissionsPage() {
       </PageBody>
       <NewMissionSheet open={creating} onClose={() => setCreating(false)} />
     </>
+  );
+}
+
+/** Dernière annonce du canal, en haut de « Mes missions », pendant 7 jours. */
+function LatestAnnouncement() {
+  const { posts, reload } = useFeed(1);
+  const last = posts?.[0];
+  if (!last || Date.now() - new Date(last.created_at).getTime() > 7 * 86400000) return null;
+  return (
+    <section aria-label="Dernière annonce" className="flex flex-col gap-2">
+      <SectionTitle>Dernière annonce</SectionTitle>
+      <PostCard post={last} onChange={reload} compact />
+    </section>
   );
 }

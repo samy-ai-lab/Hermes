@@ -37,3 +37,13 @@
 - **Onglet actif** sur téléphone : pastille corail clair derrière l'icône. Messages de confirmation en pilule bleu nuit avec une coche corail.
 - Trajet des missions plus épais, échéance marquée par un anneau (vert plein une fois validée). Carte glissée dans l'organigramme légèrement penchée, comme le H.
 - Corrigés au passage : nom des pôles invisible dans l'organigramme quand il y en a beaucoup, noms tronqués dans le bilan, « encore -2 jours » sur une mission validée, interrupteurs sans libellé visible.
+- **Alternance** (0008) : jours en entreprise stockés comme un petit rythme hebdomadaire (jour, début, fin, heure de Paris) dans `work_study`, et non comme des événements recopiés : rien à mettre à jour d'une semaine à l'autre. Ils comptent comme « occupé » sans détail pour le bureau, et une personne qui les a renseignés n'est plus « non renseignée ». Pas de rythme par semaines alternées pour l'instant (à ajouter si besoin : date de début et de fin, ou semaines paires et impaires).
+
+## V2.4
+
+- **Canal d'annonces** (0009) : un seul canal par asso, en lecture pour tous les membres, en écriture pour le bureau. Pas de messagerie libre (pas demandée, et lourde à modérer). Sondages à choix unique, vote modifiable tant que le sondage est ouvert, résultats visibles après avoir voté. Tout le fil passe par `channel_feed` (une seule requête, droits vérifiés côté base).
+- **Événement annoncé** : `create_event(..., p_announce)` crée l'annonce et prévient tous les membres ; `respond_event` permet à un membre non invité de s'inscrire uniquement si l'événement a été annoncé.
+- **Occupé l'emporte sur non renseigné** : une personne sans calendrier qui a noté une soirée apparaît occupée ce soir-là. Seules les réponses « oui » aux événements rendent occupé (plus les invitations en attente).
+- **Indisponibilités perso** : table `personal_events`, ponctuelles ou hebdomadaires (avec date de fin facultative), lisibles uniquement par leur propriétaire.
+- **Vacances scolaires** : une liste unique pour l'école (`school_holidays`), saisie par le super admin. L'alternant coche « en entreprise pendant les vacances » et peut ajouter ses propres périodes ; ces semaines-là (lundi à vendredi) remplacent ses jours habituels.
+- **Script de vérification** `supabase/VERIFIER-LA-BASE.sql` : lecture seule, fonctionne quel que soit l'état de la base. La 0009 peut être relancée sans risque.
