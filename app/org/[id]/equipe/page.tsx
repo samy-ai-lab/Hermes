@@ -7,8 +7,8 @@ import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { AssignSheet, NewMissionSheet, assignMission, reassignMission } from "@/components/missions";
-import { Avatar, Button, Card, Empty, Icon, Sheet, cn } from "@/components/ui";
+import { AssignSheet, MissionTree, NewMissionSheet, assignMission, reassignMission } from "@/components/missions";
+import { Avatar, Button, Card, Empty, Icon, SectionTitle, Segmented, Sheet, cn } from "@/components/ui";
 import { dueText, isLate, isOpen, personName, plural, shortDay } from "@/lib/format";
 
 // ---------- Données communes ----------
@@ -44,7 +44,24 @@ function useTeam() {
         .map((a) => o.missionById[a.mission_id])
         .filter((m) => m && isWork(m) && isOpen(m.status))
         .sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"));
-    return { bureau, withoutPole, poles, tray, idle, workOf };
+    const respoOnly = !o.isStaff && o.isRespo;
+    // Un respo ne voit et ne gère que son ou ses pôles.
+    const scopePoles = respoOnly ? poles.filter((p) => o.respoPoles.includes(p.id)) : poles;
+    const doneOf = (userId: string) =>
+      o.assignees
+        .filter((a) => a.user_id === userId)
+        .map((a) => o.missionById[a.mission_id])
+        .filter((m) => m && isWork(m) && m.status === "valide" && m.validated_at && new Date(m.validated_at).getTime() > monthAgo).length;
+    const poleStats = (poleId: string) => {
+      const ms = o.missions.filter((m) => m.pole_id === poleId && m.parent_id);
+      return {
+        open: ms.filter((m) => isOpen(m.status) && m.status !== "rendu").length,
+        review: ms.filter((m) => m.status === "rendu").length,
+        late: ms.filter(isLate).length,
+        roots: o.missions.filter((m) => m.pole_id === poleId && !m.parent_id && m.target_type === "pole" && isOpen(m.status)),
+      };
+    };
+    return { bureau, withoutPole, poles, scopePoles, respoOnly, tray, idle, workOf, doneOf, poleStats };
   }, [o]);
 }
 
@@ -66,8 +83,14 @@ export default function EquipePage() {
       <PageHeader
         title="L'équipe"
         subtitle={`${o.org.name}, ${plural(o.members.length, "personne", "personnes")}`}
-        desktopTitle={`Organigramme de ${o.org.name}`}
-        desktopSubtitle={o.isStaff || o.isRespo ? "Glisse une mission sur un pôle ou sur une personne pour la confier." : `${plural(o.members.length, "personne", "personnes")}`}
+        desktopTitle={!o.isStaff && o.isRespo ? `Ton pôle : ${o.poles.filter((p) => o.respoPoles.includes(p.id)).map((p) => p.name).join(", ")}` : `Organigramme de ${o.org.name}`}
+        desktopSubtitle={
+          o.isStaff
+            ? "Glisse une mission sur un pôle ou sur une personne pour la confier. « Tout voir » montre qui fait quoi dans chaque pôle."
+            : o.isRespo
+            ? "Glisse une sous-mission sur une personne de ton pôle pour la confier ou la réattribuer."
+            : `${plural(o.members.length, "personne", "personnes")}`
+        }
         action={
           o.isStaff ? (
             <Button variant="onInk" className="lg:hidden" onClick={() => setCreating(true)}>
@@ -93,13 +116,33 @@ function TeamList() {
   const o = useOrg();
   const t = useTeam();
   const [open, setOpen] = useState<string | null>(o.respoPoles[0] ?? o.poleMembers.find((pm) => pm.user_id === o.me?.id)?.pole_id ?? o.poles[0]?.id ?? null);
+  const shownPoles = t.respoOnly ? t.scopePoles : t.poles;
   const [target, setTarget] = useState<null | { pole?: any; person?: any }>(null);
 
   const canConfideTo = (personId: string, poleId?: string) => o.isStaff || (!!poleId && o.respoPoles.includes(poleId));
 
   return (
     <PageBody>
-      {t.bureau.length > 0 && (
+      {t.respoOnly &&
+        t.scopePoles.map((p) => {
+          const st = t.poleStats(p.id);
+          return (
+            <section key={`sum-${p.id}`} className="flex flex-col gap-2">
+              <SectionTitle>Missions du pôle {p.name}</SectionTitle>
+              <p className="px-1 text-[13px] text-muted">
+                {st.open} en cours{st.review > 0 ? `, ${st.review} à valider` : ""}
+                {st.late > 0 ? `, ${st.late} en retard` : ""}
+              </p>
+              {st.roots.length === 0 ? (
+                <p className="px-1 text-[14px] text-muted">Aucune mission de pôle en cours.</p>
+              ) : (
+                st.roots.map((m) => <MissionTree key={m.id} mission={m} />)
+              )}
+            </section>
+          );
+        })}
+
+      {!t.respoOnly && t.bureau.length > 0 && (
         <Card className="flex items-center gap-2 px-4 py-3">
           <span className="flex-1 font-display text-[24px]">Le bureau</span>
           <span className="flex -space-x-2">
@@ -112,9 +155,10 @@ function TeamList() {
         </Card>
       )}
 
-      {t.poles.length === 0 && <Empty>Aucun pôle pour l'instant.{o.isPresident ? " Crée tes pôles dans les réglages." : ""}</Empty>}
+      {shownPoles.length === 0 && <Empty>Aucun pôle pour l'instant.{o.isPresident ? " Crée tes pôles dans les réglages." : ""}</Empty>}
+      {t.respoOnly && <SectionTitle>L'équipe</SectionTitle>}
 
-      {t.poles.map((p) => {
+      {shownPoles.map((p) => {
         const isOpenPole = open === p.id;
         return (
           <Card key={p.id} className="overflow-hidden">
@@ -144,6 +188,7 @@ function TeamList() {
                             {person.poleRole === "respo" && <span className="font-medium text-muted">, respo</span>}
                           </span>
                           <span className={cn("block text-[14px]", st.cls)}>{st.text}</span>
+                          <MiniWork work={t.workOf(person.id)} />
                         </span>
                         {canConfideTo(person.id, p.id) && (
                           <Button variant="secondary" onClick={() => setTarget({ person: { ...person, poleId: p.id } })} aria-label={`Confier une mission à ${personName(person)}`}>
@@ -284,6 +329,7 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
   const t = useTeam();
   const toast = useToast();
   const [openPole, setOpenPole] = useState<string | null>(o.respoPoles[0] ?? o.poles[0]?.id ?? null);
+  const [mode, setMode] = useState<"arbre" | "tout">("arbre");
   const [active, setActive] = useState<DragData | null>(null);
   const [assigning, setAssigning] = useState<any>(null);
   const sensors = useSensors(
@@ -321,8 +367,10 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
     toast(data.from ? `Mission réattribuée ${label}` : `Mission confiée ${label}`);
   }
 
-  const visiblePoles = [...t.poles, ...(o.isStaff && t.withoutPole.length ? [{ id: "__sans", name: "Sans pôle", color: "#56607A", people: t.withoutPole.map((p: any) => ({ ...p, poleRole: "membre" })) }] : [])];
+  const visiblePoles = [...t.scopePoles, ...(o.isStaff && t.withoutPole.length ? [{ id: "__sans", name: "Sans pôle", color: "#56607A", people: t.withoutPole.map((p: any) => ({ ...p, poleRole: "membre" })) }] : [])];
   const open = visiblePoles.find((p) => p.id === openPole) ?? null;
+  // Un respo voit directement son pôle en entier ; le bureau choisit entre l'arbre et la vue d'ensemble.
+  const showAll = t.respoOnly || mode === "tout";
 
   return (
     <DndContext
@@ -350,12 +398,59 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
               ))}
             </AnimatePresence>
             <p className="pt-1 text-[13px] leading-relaxed text-ink-muted">
-              Déposée sur un pôle, la mission arrive chez ses respos. Déposée sur une personne, elle lui arrive directement.
+              {t.respoOnly
+                ? "Les sous-missions sans personne apparaissent ici. Glisse-les sur quelqu'un de ton pôle."
+                : "Déposée sur un pôle, la mission arrive chez ses respos. Déposée sur une personne, elle lui arrive directement."}
             </p>
+            {t.respoOnly &&
+              t.scopePoles.map((p) =>
+                t.poleStats(p.id).roots.length > 0 ? (
+                  <div key={p.id} className="flex flex-col gap-2 border-t border-ink-line pt-3">
+                    <p className="text-[13px] font-semibold text-ink-muted">Missions du pôle {p.name}</p>
+                    {t.poleStats(p.id).roots.map((m) => {
+                      const ch = o.childrenOf(m.id);
+                      const done = ch.filter((c) => c.status === "valide").length;
+                      return (
+                        <a key={m.id} href={`/org/${o.org.id}/mission/${m.id}`} className="flex flex-col gap-1.5 rounded-md bg-ink-2 px-3 py-2.5 hover:bg-[#33437A]">
+                          <span className="text-[14px] font-bold leading-tight">{m.title}</span>
+                          <span className="flex items-center gap-2">
+                            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-line">
+                              <span className="block h-full rounded-full bg-brand" style={{ width: `${ch.length ? (done / ch.length) * 100 : 0}%` }} />
+                            </span>
+                            <span className="text-[12px] text-ink-muted">{ch.length ? `${done}/${ch.length}` : "À découper"}</span>
+                          </span>
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : null
+              )}
           </aside>
         )}
 
-        <div className="flex min-w-0 flex-1 flex-col items-center">
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-0">
+          {o.isStaff && visiblePoles.length > 1 && (
+            <div className="mb-4 self-stretch">
+              <Segmented
+                label="Vue"
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: "arbre", label: "Par pôle" },
+                  { value: "tout", label: "Tout voir : qui fait quoi" },
+                ]}
+              />
+            </div>
+          )}
+          {showAll ? (
+            <div className="flex w-full flex-col gap-5">
+              {visiblePoles.length === 0 && <Empty>Aucun pôle pour l'instant.</Empty>}
+              {visiblePoles.map((p) => (
+                <PoleSection key={p.id} pole={p} active={active} allowed={allowed} onReassign={setAssigning} />
+              ))}
+            </div>
+          ) : (
+            <>
           {t.bureau.length > 0 && (
             <Card className="flex items-center gap-3 px-5 py-2.5">
               <span className="pr-1 font-display text-[26px]">Le bureau</span>
@@ -410,6 +505,8 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
             )}
           </AnimatePresence>
 
+            </>
+          )}
           {(o.isStaff || o.isRespo) && t.idle.length > 0 && (
             <p className="mt-4 self-start text-[15px] text-muted">
               <strong className="text-ink">{plural(t.idle.length, "personne sans mission", "personnes sans mission")} depuis un mois :</strong>{" "}
@@ -512,6 +609,7 @@ function PersonColumn({
   const ok = allowed(active, `user:${person.id}`);
   const { setNodeRef, isOver } = useDroppable({ id: `user:${person.id}`, disabled: !ok });
   const st = statusOf(o, person.id);
+  const doneCount = useTeam().doneOf(person.id);
   return (
     <div ref={setNodeRef} className={cn("flex flex-col gap-2.5 rounded-md p-3 transition-colors", ok && isOver ? "bg-accent-soft" : "bg-paper")}>
       <div className="flex items-center gap-2.5">
@@ -522,6 +620,7 @@ function PersonColumn({
             {person.poleRole === "respo" && <span className="font-medium text-muted">, respo</span>}
           </span>
           <span className={cn("block text-[14px]", st.cls)}>{st.text}</span>
+          {doneCount > 0 && <span className="block text-[13px] text-done">{plural(doneCount, "terminée ce mois", "terminées ce mois")}</span>}
         </span>
       </div>
       <AnimatePresence initial={false}>
@@ -577,5 +676,75 @@ function WorkCard({ mission, personId, dragging, onReassign }: { mission: any; p
         )}
       </span>
     </div>
+  );
+}
+
+
+/** Un pôle en entier : en-tête avec ses chiffres, puis une colonne par personne avec ce qu'elle fait. */
+function PoleSection({
+  pole,
+  active,
+  allowed,
+  onReassign,
+}: {
+  pole: any;
+  active: DragData | null;
+  allowed: (d: DragData | null, target: string) => boolean;
+  onReassign: (m: any) => void;
+}) {
+  const t = useTeam();
+  const ok = pole.id !== "__sans" && allowed(active, `pole:${pole.id}`);
+  const { setNodeRef, isOver } = useDroppable({ id: `pole:${pole.id}`, disabled: !ok });
+  const st = pole.id === "__sans" ? null : t.poleStats(pole.id);
+  return (
+    <section aria-label={`Pôle ${pole.name}`} className="overflow-hidden rounded-md bg-white shadow-card">
+      <div
+        ref={setNodeRef}
+        className={cn(
+          "flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule px-5 py-3.5 transition-colors",
+          ok && "outline-dashed outline-2 -outline-offset-4 outline-accent",
+          ok && isOver && "bg-accent-soft"
+        )}
+      >
+        <span aria-hidden="true" className="h-8 w-2 rounded-full" style={{ background: pole.color }} />
+        <h2 className="font-display text-[26px] leading-none">{pole.name}</h2>
+        <span className="text-[14px] text-muted">{plural(pole.people.length, "personne", "personnes")}</span>
+        {st && (
+          <span className="ml-auto flex flex-wrap gap-2 text-[13px] font-bold">
+            <span className="rounded-full bg-run-soft px-2.5 py-1 text-run">{st.open} en cours</span>
+            {st.review > 0 && <span className="rounded-full bg-wait-soft px-2.5 py-1 text-wait">{st.review} à valider</span>}
+            {st.late > 0 && <span className="rounded-full bg-late-soft px-2.5 py-1 text-late">{st.late} en retard</span>}
+            {ok && <span className="rounded-full bg-accent-soft px-2.5 py-1 text-ink">Déposer ici pour confier au pôle</span>}
+          </span>
+        )}
+      </div>
+      {pole.people.length === 0 ? (
+        <p className="px-5 py-4 text-[15px] text-muted">Personne dans ce pôle.</p>
+      ) : (
+        <div className="grid gap-3.5 p-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))" }}>
+          {pole.people.map((person: any) => (
+            <PersonColumn key={person.id} person={person} work={t.workOf(person.id)} active={active} allowed={allowed} onReassign={onReassign} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Sous le nom d'une personne (téléphone) : ce qu'elle fait en ce moment. */
+function MiniWork({ work }: { work: any[] }) {
+  const o = useOrg();
+  if (work.length === 0) return null;
+  return (
+    <span className="mt-1.5 flex flex-col gap-1">
+      {work.slice(0, 2).map((m) => (
+        <a key={m.id} href={`/org/${o.org.id}/mission/${m.id}`} className="flex min-w-0 items-center gap-2 text-[13px]">
+          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: o.colorOf(m) }} />
+          <span className="truncate font-semibold">{m.title}</span>
+          <span className={cn("shrink-0", isLate(m) ? "font-bold text-late" : "text-muted")}>{m.due_at ? shortDay(m.due_at) : ""}</span>
+        </a>
+      ))}
+      {work.length > 2 && <span className="pl-4 text-[12px] text-muted">et {work.length - 2} autre{work.length > 3 ? "s" : ""}</span>}
+    </span>
   );
 }

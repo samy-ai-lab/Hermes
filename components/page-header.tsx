@@ -34,8 +34,9 @@ export function PageHeader({
             {back.label}
           </Link>
         )}
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0">
+        {/* Le titre garde toute la largeur ; les actions passent dessous si elles ne tiennent pas à côté. */}
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-3">
+          <div className="min-w-[55%] flex-1">
             <h1 className="font-display text-[32px]">{title}</h1>
             {subtitle && <p className="mt-1.5 text-[15px] text-ink-muted">{subtitle}</p>}
           </div>

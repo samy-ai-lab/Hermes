@@ -309,3 +309,47 @@ export function parseIcs(text: string, from: Date, to: Date): BusyEvent[] {
 
   return out.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
+
+// ---------- Vacances et jours fériés annoncés dans le calendrier ----------
+
+export type HolidayRange = { label: string; startsOn: string; endsOn: string };
+
+const HOLIDAY_WORDS = /vacances|cong[ée]s?|f[ée]ri[ée]|interruption|fermeture|pause p[ée]dagogique|semaine (blanche|banalis[ée]e)|holiday/i;
+
+function parisDate(d: Date) {
+  return new Intl.DateTimeFormat("fr-CA", { timeZone: DEFAULT_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+/** Périodes nommées « vacances », « férié », « congés »… entre `from` et `to` (dates au format AAAA-MM-JJ, fin incluse). */
+export function parseIcsHolidays(text: string, from: Date, to: Date): HolidayRange[] {
+  const out: HolidayRange[] = [];
+  for (const e of readEvents(text)) {
+    const title = unescapeText(first(e, "SUMMARY")?.value ?? "");
+    if (!HOLIDAY_WORDS.test(title)) continue;
+    if (first(e, "STATUS")?.value.toUpperCase() === "CANCELLED") continue;
+    const dtstart = first(e, "DTSTART");
+    const start = dtstart && parseStamp(dtstart);
+    if (!start) continue;
+    const dtend = first(e, "DTEND");
+    const end = dtend ? parseStamp(dtend) : null;
+    let startsOn: string;
+    let endsOn: string;
+    if (start.dateOnly) {
+      const s = start.wall;
+      startsOn = `${s.y}-${String(s.mo).padStart(2, "0")}-${String(s.d).padStart(2, "0")}`;
+      // DTEND d'une journée entière est exclusif : on retire un jour.
+      const last = end ? addDaysWall(end.wall, -1) : s;
+      endsOn = `${last.y}-${String(last.mo).padStart(2, "0")}-${String(last.d).padStart(2, "0")}`;
+      if (endsOn < startsOn) endsOn = startsOn;
+    } else {
+      const sd = stampToDate(start);
+      const ed = end ? new Date(stampToDate(end).getTime() - 1) : sd;
+      startsOn = parisDate(sd);
+      endsOn = parisDate(ed);
+    }
+    if (endsOn < parisDate(from) || startsOn > parisDate(to)) continue;
+    out.push({ label: title.slice(0, 120), startsOn, endsOn });
+    if (out.length >= 200) break;
+  }
+  return out;
+}

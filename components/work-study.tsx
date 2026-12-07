@@ -43,16 +43,22 @@ export function WorkStudy() {
   const [draft, setDraft] = useState<State>(EMPTY);
   const [editing, setEditing] = useState(false);
   const [holidays, setHolidays] = useState<any[]>([]);
+  const [weeks, setWeeks] = useState<{ week_start: string; week_end: string }[]>([]);
+  const [hasFeed, setHasFeed] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
-      const [{ data }, { data: hol }] = await Promise.all([
+      const [{ data }, { data: hol }, { data: wk }, { count }] = await Promise.all([
         supabase.from("work_study").select("*").maybeSingle(),
         supabase.from("school_holidays").select("*").gte("ends_on", new Date().toISOString().slice(0, 10)).order("starts_on"),
+        supabase.rpc("my_company_weeks"),
+        supabase.from("calendar_feeds").select("id", { count: "exact", head: true }),
       ]);
       setHolidays(hol ?? []);
+      setWeeks(wk ?? []);
+      setHasFeed((count ?? 0) > 0);
       if (data) {
         const s: State = {
           active: !!data.active,
@@ -86,6 +92,8 @@ export function WorkStudy() {
     }
     setSaved(s);
     setDraft(s);
+    const { data: wk } = await supabase.rpc("my_company_weeks");
+    setWeeks(wk ?? []);
     toast(message);
     return true;
   }
@@ -124,7 +132,12 @@ export function WorkStudy() {
           <p className="text-[15px] font-bold">{summary(saved)}</p>
           {saved.holidaysFull && (
             <p className="text-[14px] text-muted">
-              Toute la semaine en entreprise pendant les vacances scolaires, {h(saved.fullStart)} – {h(saved.fullEnd)}.
+              Les semaines sans cours, toute la semaine en entreprise, {h(saved.fullStart)} – {h(saved.fullEnd)}.
+              {weeks.length > 0
+                ? ` Repérées : ${weeks.slice(0, 4).map((w) => `${dateFr(w.week_start)} – ${dateFr(w.week_end)}`).join(", ")}${weeks.length > 4 ? "…" : "."}`
+                : hasFeed
+                ? " Aucune dans les 10 prochaines semaines."
+                : " Ajoute ton emploi du temps ci-dessus pour qu'Hermes les repère."}
             </p>
           )}
           {upcoming.length > 0 && (
@@ -193,16 +206,17 @@ export function WorkStudy() {
 
               <section className="flex flex-col gap-3 border-t border-rule pt-4">
                 <h3 className="text-[15px] font-bold">Semaines entières en entreprise</h3>
-                <Switch checked={draft.holidaysFull} onChange={(v) => set({ holidaysFull: v })} label="Pendant les vacances scolaires, je suis en entreprise toute la semaine" />
+                <Switch checked={draft.holidaysFull} onChange={(v) => set({ holidaysFull: v })} label="Les semaines sans aucun cours, je suis en entreprise toute la semaine" />
                 {draft.holidaysFull && (
                   <p className="text-[13px] text-muted">
-                    {holidays.length
-                      ? `Prochaines vacances : ${holidays.slice(0, 3).map((x) => `${x.label} (${dateFr(x.starts_on)} – ${dateFr(x.ends_on)})`).join(", ")}.`
-                      : "Les dates des vacances seront ajoutées par l'administrateur."}
+                    Hermes les repère tout seul dans ton emploi du temps : semaines vides (vacances, périodes en entreprise) et périodes notées « vacances » ou « férié ».
+                    {!hasFeed && " Pour ça, ajoute d'abord ton lien d'emploi du temps ci-dessus."}
+                    {weeks.length > 0 && ` En ce moment : ${weeks.slice(0, 4).map((w) => `${dateFr(w.week_start)} – ${dateFr(w.week_end)}`).join(", ")}.`}
+                    {holidays.length > 0 && ` Vacances de l'école : ${holidays.slice(0, 2).map((x) => `${x.label} (${dateFr(x.starts_on)} – ${dateFr(x.ends_on)})`).join(", ")}.`}
                   </p>
                 )}
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-[13px] font-semibold text-muted">Autres semaines en entreprise, ajoutées à la main</span>
+                  <span className="text-[13px] font-semibold text-muted">Autres semaines en entreprise, si ton emploi du temps ne les montre pas</span>
                   {draft.periods.map((p, i) => (
                     <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
                       <label className="flex flex-col gap-1">

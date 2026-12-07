@@ -47,3 +47,16 @@
 - **Indisponibilités perso** : table `personal_events`, ponctuelles ou hebdomadaires (avec date de fin facultative), lisibles uniquement par leur propriétaire.
 - **Vacances scolaires** : une liste unique pour l'école (`school_holidays`), saisie par le super admin. L'alternant coche « en entreprise pendant les vacances » et peut ajouter ses propres périodes ; ces semaines-là (lundi à vendredi) remplacent ses jours habituels.
 - **Script de vérification** `supabase/VERIFIER-LA-BASE.sql` : lecture seule, fonctionne quel que soit l'état de la base. La 0009 peut être relancée sans risque.
+
+## V2.5
+
+- **Missions perso** (0010) : colonne `is_personal`. Un membre crée une mission principale seulement si elle est personnelle (`create_personal_mission`, garde-fou adapté) ; il en est l'unique assigné et la gère (modifier, terminer, supprimer). Pas de validation par un tiers : `complete_personal_mission` la passe en validée par son auteur, avec un lien facultatif. Visibles par l'auteur, le bureau et le respo du pôle choisi.
+- **Semaines en entreprise repérées** : une semaine (lundi à vendredi) compte comme entière en entreprise si l'alternant a coché l'option et qu'elle est vide de cours dans son emploi du temps, à condition que la dernière lecture couvre la semaine et que l'emploi du temps continue après (sinon ce sont des cours pas encore publiés). Les périodes nommées « vacances », « férié », « congés »… sont aussi lues (`feed_holidays`). La liste du super admin devient facultative.
+- **Arborescence et suivi** : vue dépliable mission de pôle puis sous-missions pour les respos et le bureau ; frise « Suivi de la répartition » sur la fiche d'une mission de pôle.
+
+## V2.6
+- Agenda : plage horaire au choix (7h–22h30 par défaut, 8h–20h, 7h–minuit, toute la journée), mémorisée sur l'appareil.
+- Sondages : le bureau voit toujours les résultats et, pour chaque option, qui a voté (RPC `poll_voters`, refusée hors bureau). Les membres ne voient que les pourcentages, après avoir voté.
+- Organigramme respo : uniquement son ou ses pôles, sans la carte du bureau ; chiffres du pôle (en cours, à valider, en retard), missions du pôle avec leur avancement dans le tiroir, glisser-déposer des sous-missions entre les personnes du pôle.
+- Organigramme bureau : bascule « Par pôle » / « Tout voir : qui fait quoi » qui affiche tous les pôles et le travail de chacun d'un coup ; chaque personne affiche ses missions terminées ce mois.
+- Téléphone : sous chaque nom, les missions en cours avec leur échéance.

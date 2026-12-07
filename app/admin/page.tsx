@@ -643,7 +643,7 @@ function HolidaysSection() {
     <Card className="flex flex-col gap-3 p-5">
       <h2 className="text-[17px] font-bold">Vacances scolaires</h2>
       <p className="text-[14px] text-muted">
-        Les alternants qui ont coché « en entreprise pendant les vacances » apparaîtront occupés du lundi au vendredi sur ces périodes. Une seule liste pour toute l'école.
+        Facultatif : Hermes repère déjà les vacances dans l'emploi du temps de chaque alternant (semaines sans cours, périodes notées « vacances »). Ajoute ici seulement une période que les emplois du temps ne montrent pas, valable pour toute l'école.
       </p>
       {list.length === 0 && <p className="text-[14px] text-muted">Aucune période pour l'instant.</p>}
       {list.map((h) => (

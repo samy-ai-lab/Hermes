@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchCalendar } from "@/lib/safe-fetch";
-import { parseIcs } from "@/lib/ical";
+import { parseIcs, parseIcsHolidays } from "@/lib/ical";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,6 +56,11 @@ export async function POST(req: Request) {
             const { error } = await admin.from("busy_slots").insert(rows);
             if (error) throw new Error(error.message);
           }
+          // Périodes marquées « vacances », « férié »… : servent à repérer les semaines en entreprise des alternants.
+          const holidays = parseIcsHolidays(text, from, new Date(Date.now() + 365 * 86400000));
+          await admin.from("feed_holidays").delete().eq("feed_id", f.id);
+          if (holidays.length)
+            await admin.from("feed_holidays").insert(holidays.map((h) => ({ user_id: f.user_id, feed_id: f.id, label: h.label, starts_on: h.startsOn, ends_on: h.endsOn })));
           await admin.from("calendar_feeds").update({ last_synced_at: new Date().toISOString(), last_error: null }).eq("id", f.id);
           events += busy.length;
         } catch (e: any) {

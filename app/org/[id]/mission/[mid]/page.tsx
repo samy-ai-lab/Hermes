@@ -9,9 +9,9 @@ import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
 import { WingMark } from "@/components/brand";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { AiSplitSheet, AssignSheet, EditMissionSheet, NewMissionSheet } from "@/components/missions";
+import { AiSplitSheet, AssignSheet, EditMissionSheet, NewMissionSheet, PersoBadge } from "@/components/missions";
 import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, StatusChip, cn, inputClass } from "@/components/ui";
-import { PRIORITY_LABEL, dueText, formatDateTime, isOpen, isReadyToClose, longDay, personName, shortDay } from "@/lib/format";
+import { PRIORITY_LABEL, dueText, formatDateTime, isOpen, isReadyToClose, longDay, personName, plural, shortDay } from "@/lib/format";
 
 export default function MissionDetail() {
   const { mid } = useParams<{ mid: string }>();
@@ -79,10 +79,12 @@ export default function MissionDetail() {
   const creator = o.profileById[mission.created_by];
   const canReview = o.canReview(mission);
   const ready = isReadyToClose(mission, children);
-  const showWork = amAssignee && !isPoleRoot && ["a_faire", "en_cours", "a_revoir"].includes(mission.status);
+  const isPersonal = !!mission.is_personal;
+  const isMinePersonal = isPersonal && mission.created_by === meId;
+  const showWork = amAssignee && !isPoleRoot && !isPersonal && ["a_faire", "en_cours", "a_revoir"].includes(mission.status);
   const lastCorrection = mission.status === "a_revoir" ? reviews.find((r) => r.decision === "a_revoir") : null;
   const from = o.assignedAt(mission.id, amAssignee ? meId : undefined);
-  const canReassign = canManage && isOpen(mission.status) && mission.status !== "rendu" && (o.isStaff || !isRoot);
+  const canReassign = canManage && !isPersonal && isOpen(mission.status) && mission.status !== "rendu" && (o.isStaff || !isRoot);
   const validatedCount = children.filter((c) => c.status === "valide").length;
 
   const confiedTo = isPoleRoot ? `au pôle ${pole?.name ?? ""}` : people.length ? `à ${people.map(personName).join(", ")}` : "";
@@ -90,6 +92,9 @@ export default function MissionDetail() {
     `Confiée ${confiedTo}${creator ? ` par ${personName(creator)}` : ""} le ${longDay(mission.created_at)}.`,
     mission.due_at ? (isOpen(mission.status) && mission.status !== "rendu" ? `À rendre le ${longDay(mission.due_at)}, ${dueText(mission).toLowerCase()}.` : `Échéance le ${longDay(mission.due_at)}.`) : "Sans échéance.",
   ].join(" ");
+  const sentenceText = isPersonal
+    ? `Mission personnelle lancée par ${creator ? personName(creator) : "un membre"} le ${longDay(mission.created_at)}.${mission.due_at ? ` Prévue pour le ${longDay(mission.due_at)}.` : ""}`
+    : sentence;
 
   async function rpc(fn: string, args: Record<string, any>, ok?: string) {
     setBusy(true);
@@ -173,19 +178,20 @@ export default function MissionDetail() {
     ...(isPoleRoot && mission.status === "valide" && mission.validated_at
       ? [{ at: mission.validated_at, who: o.profileById[mission.validated_by], text: "a clôturé la mission" }]
       : []),
-    { at: mission.created_at, who: creator, text: `a confié la mission ${confiedTo}`.trim() },
+    { at: mission.created_at, who: creator, text: isPersonal ? "a lancé cette mission perso" : `a confié la mission ${confiedTo}`.trim() },
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (
     <>
-      <PageHeader title={mission.title} subtitle={<span className="hidden lg:inline">{sentence}</span>} back={back} action={<span className="lg:hidden"><StatusChip mission={mission} children={children} /></span>} />
+      <PageHeader title={mission.title} subtitle={<span className="hidden lg:inline">{sentenceText}</span>} back={back} action={<span className="lg:hidden"><StatusChip mission={mission} children={children} /></span>} />
       <PageBody>
         <div className="hidden items-center gap-3 lg:flex">
+          {isPersonal && <PersoBadge />}
           <StatusChip mission={mission} children={children} />
           {mission.priority === "haute" && <span className="text-[14px] font-semibold text-late">Priorité haute</span>}
           <div className="ml-auto">{manageButtons}</div>
         </div>
-        <p className="text-[15px] text-muted lg:hidden">{sentence}</p>
+        <p className="text-[15px] text-muted lg:hidden">{sentenceText}</p>
         <div className="lg:hidden">{manageButtons}</div>
         <ErrorText error={error} />
 
@@ -218,7 +224,7 @@ export default function MissionDetail() {
                 <div className="flex flex-col gap-2">
                   <Route color={o.colorOf(mission)} from={from} mission={mission} />
                   <div className="flex justify-between text-[13px] text-muted">
-                    <span>Confiée {from ? shortDay(from) : ""}</span>
+                    <span>{isPersonal ? "Lancée" : "Confiée"} {from ? shortDay(from) : ""}</span>
                     <span className="font-semibold text-ink">
                       {shortDay(mission.due_at)}, {dueText(mission).toLowerCase()}
                     </span>
@@ -246,7 +252,7 @@ export default function MissionDetail() {
                 </Link>
               )}
               <div className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
-                <span className="text-[13px] font-semibold text-muted">{isPoleRoot ? "Respos du pôle" : "Confiée à"}</span>
+                <span className="text-[13px] font-semibold text-muted">{isPoleRoot ? "Respos du pôle" : isPersonal ? "Menée par" : "Confiée à"}</span>
                 {people.length === 0 && <span className="text-[14px] text-muted">personne pour l'instant</span>}
                 {people.map((p) => (
                   <span key={p.id} className="flex items-center gap-2 rounded-full bg-paper py-1 pl-1 pr-3 text-[14px] font-semibold">
@@ -257,6 +263,10 @@ export default function MissionDetail() {
                 {mission.priority !== "normale" && <span className="ml-auto text-[13px] text-muted">Priorité {PRIORITY_LABEL[mission.priority]?.toLowerCase()}</span>}
               </div>
             </Card>
+
+            {isPoleRoot && <DispatchTrack mission={mission} children={children} />}
+
+            {isMinePersonal && isOpen(mission.status) && <FinishPersonal mission={mission} onDone={async () => { await o.reload(); await loadHistory(); }} />}
 
             {showWork && (
               <Card className="flex flex-col gap-3 p-4">
@@ -416,7 +426,7 @@ export default function MissionDetail() {
               )}
             </Card>
 
-            {o.isStaff && (
+            {(o.isStaff || isMinePersonal) && (
               <Button variant="link" className="self-start text-late decoration-late" onClick={() => setConfirm("delete")}>
                 Supprimer la mission
               </Button>
@@ -493,5 +503,107 @@ function SubRow({ sub, canManage, onAssign }: { sub: any; canManage: boolean; on
         ) : null}
       </span>
     </div>
+  );
+}
+
+
+/** Suivi de répartition d'une mission de pôle : confiée, reçue, découpée, réalisée, clôturée. */
+function DispatchTrack({ mission, children }: { mission: any; children: any[] }) {
+  const o = useOrg();
+  const pole = o.poles.find((p) => p.id === mission.pole_id);
+  const respos = o.assigneesOf(mission.id);
+  const creator = o.profileById[mission.created_by];
+  const done = children.filter((c) => c.status === "valide");
+  const doers = Array.from(new Set(children.flatMap((c) => o.assigneesOf(c.id).map(personName))));
+  const closed = mission.status === "valide";
+  const steps = [
+    { ok: true, title: `Confiée au pôle ${pole?.name ?? ""}`, text: `${creator ? `Par ${personName(creator)}, l` : "L"}e ${longDay(mission.created_at)}` },
+    {
+      ok: respos.length > 0,
+      title: respos.length ? `Reçue par ${respos.map(personName).join(", ")}` : "Pas encore de respo",
+      text: respos.length ? (respos.length > 1 ? "Les respos du pôle découpent la mission" : "Le respo du pôle découpe la mission") : "Nomme un respo dans les réglages du pôle",
+    },
+    {
+      ok: children.length > 0,
+      title: children.length ? `Découpée en ${plural(children.length, "sous-mission", "sous-missions")}` : "Pas encore découpée",
+      text: doers.length ? `Confiées à ${doers.join(", ")}` : children.length ? "Pas encore confiées" : "En attente du respo",
+    },
+    {
+      ok: children.length > 0 && done.length === children.length,
+      title: `${done.length}/${children.length} validée${done.length > 1 ? "s" : ""}`,
+      text: done.length ? `Faites par ${Array.from(new Set(done.flatMap((c) => o.assigneesOf(c.id).map(personName)))).join(", ")}` : "Rien de validé pour l'instant",
+    },
+    {
+      ok: closed,
+      title: closed ? "Clôturée" : "Pas encore clôturée",
+      text: closed && mission.validated_at ? `Le ${longDay(mission.validated_at)}${mission.validated_by && o.profileById[mission.validated_by] ? ` par ${personName(o.profileById[mission.validated_by])}` : ""}` : "Le respo clôture quand tout est validé",
+    },
+  ];
+  const current = steps.findIndex((s) => !s.ok);
+  return (
+    <Card className="p-4 lg:p-5">
+      <h2 className="pb-3 text-[17px] font-bold">Suivi de la répartition</h2>
+      <ol className="relative flex flex-col gap-3">
+        <span aria-hidden="true" className="absolute bottom-3 left-[11px] top-3 w-0.5 rounded-full bg-[#E3E7EF]" />
+        {steps.map((st, i) => (
+          <li key={i} className="relative flex gap-3">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-[3px]",
+                st.ok ? "border-done bg-done text-white" : i === current ? "border-brand bg-white" : "border-[#C3CAD8] bg-white"
+              )}
+            >
+              {st.ok && (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              )}
+            </span>
+            <div className={cn(!st.ok && i !== current && "opacity-60")}>
+              <p className="text-[15px] font-bold">{st.title}</p>
+              <p className="text-[13px] text-muted">{st.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
+/** Terminer sa mission perso, avec un lien vers le travail si on veut. */
+function FinishPersonal({ mission, onDone }: { mission: any; onDone: () => void }) {
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [url, setUrl] = useState("");
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function finish() {
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.rpc("complete_personal_mission", { p_mission: mission.id, p_url: url.trim() || null, p_comment: comment.trim() || null });
+    setBusy(false);
+    if (error) return setError(error.message);
+    toast("Bravo, mission perso terminée");
+    onDone();
+  }
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <h2 className="text-[17px] font-bold">C'est fait ?</h2>
+      <p className="text-[14px] text-muted">Pas besoin de validation : c'est ton initiative. Le bureau la verra dans le bilan, avec ton lien si tu en mets un.</p>
+      <Field label="Lien vers ton travail (facultatif)">
+        <input className={inputClass} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Drive, Notion, tableur…" />
+      </Field>
+      {url.trim() && (
+        <Field label="Un mot sur ce que tu as fait (facultatif)">
+          <input className={inputClass} value={comment} onChange={(e) => setComment(e.target.value)} />
+        </Field>
+      )}
+      <ErrorText error={error} />
+      <Button onClick={finish} disabled={busy}>
+        {busy ? "Enregistrement…" : "Marquer comme terminée"}
+      </Button>
+    </Card>
   );
 }

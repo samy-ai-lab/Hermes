@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useOrg } from "@/lib/org-context";
-import { MissionRow, NewMissionSheet, UrgentMissionCard } from "@/components/missions";
+import { MissionRow, MissionTree, NewMissionSheet, PersonalMissionSheet, UrgentMissionCard } from "@/components/missions";
 import { PostCard, useFeed } from "@/components/announcements";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Button, Empty, Segmented, SectionTitle } from "@/components/ui";
@@ -16,6 +16,7 @@ export default function MissionsPage() {
   const [view, setView] = useState<View>("miennes");
   const [filter, setFilter] = useState<Filter>("cours");
   const [creating, setCreating] = useState(false);
+  const [creatingPerso, setCreatingPerso] = useState(false);
   const meId = o.me?.id;
   const canTeam = o.isStaff || o.isRespo;
 
@@ -29,7 +30,9 @@ export default function MissionsPage() {
   const isPoleRoot = (m: any) => m.target_type === "pole" && !m.parent_id;
   const urgent = mineOpen.filter((m) => !isPoleRoot(m) && (isLate(m) || m.status === "a_revoir")).sort(byDue);
   const waiting = mine.filter((m) => m.status === "rendu").sort(byDue);
-  const rest = mineOpen.filter((m) => !urgent.includes(m)).sort(byDue);
+  // Missions de pôle reçues en tant que respo : affichées en arborescence avec leurs sous-missions.
+  const myPoleRoots = mineOpen.filter(isPoleRoot).sort(byDue);
+  const rest = mineOpen.filter((m) => !urgent.includes(m) && !isPoleRoot(m)).sort(byDue);
   const weekAgo = Date.now() - 7 * 86400000;
   const doneWeek = mine.filter((m) => m.status === "valide" && m.validated_at && new Date(m.validated_at).getTime() > weekAgo).length;
 
@@ -60,11 +63,16 @@ export default function MissionsPage() {
         title={view === "miennes" ? title : view === "valider" ? "Rendus à valider" : "Toutes les missions"}
         subtitle={view === "miennes" ? subtitle : view === "valider" ? `${plural(toReview.length, "rendu attend", "rendus attendent")} ta validation.` : o.org.name}
         action={
-          o.isStaff ? (
-            <Button variant="onInk" onClick={() => setCreating(true)}>
-              Nouvelle mission
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant={o.isStaff ? "ghostOnInk" : "onInk"} className={o.isStaff ? "lg:border-ink lg:text-ink lg:hover:bg-white" : ""} onClick={() => setCreatingPerso(true)}>
+              Mission perso
             </Button>
-          ) : undefined
+            {o.isStaff && (
+              <Button variant="onInk" onClick={() => setCreating(true)}>
+                Nouvelle mission
+              </Button>
+            )}
+          </div>
         }
       />
       <PageBody className="lg:max-w-4xl">
@@ -89,9 +97,17 @@ export default function MissionsPage() {
             {urgent.map((m) => (
               <UrgentMissionCard key={m.id} mission={m} />
             ))}
+            {myPoleRoots.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <SectionTitle>Missions de mon pôle</SectionTitle>
+                {myPoleRoots.map((m) => (
+                  <MissionTree key={m.id} mission={m} defaultOpen={myPoleRoots.length <= 2} />
+                ))}
+              </div>
+            )}
             {rest.length > 0 && (
               <div className="flex flex-col gap-3">
-                {urgent.length > 0 && <SectionTitle>La suite</SectionTitle>}
+                {(urgent.length > 0 || myPoleRoots.length > 0) && <SectionTitle>{myPoleRoots.length > 0 ? "Mes missions à moi" : "La suite"}</SectionTitle>}
                 {rest.map((m) => (
                   <MissionRow key={m.id} mission={m} userId={meId} />
                 ))}
@@ -131,16 +147,21 @@ export default function MissionsPage() {
             {all.length === 0 ? (
               <Empty>Aucune mission ici.</Empty>
             ) : (
-              <div className="grid gap-3 lg:grid-cols-2">
-                {all.sort(byDue).map((m) => (
-                  <MissionRow key={m.id} mission={m} showPeople />
-                ))}
+              <div className="flex flex-col gap-3">
+                {all.sort(byDue).map((m) =>
+                  m.target_type === "pole" || o.childrenOf(m.id).length > 0 ? (
+                    <MissionTree key={m.id} mission={m} defaultOpen={all.length <= 3} />
+                  ) : (
+                    <MissionRow key={m.id} mission={m} showPeople />
+                  )
+                )}
               </div>
             )}
           </>
         )}
       </PageBody>
       <NewMissionSheet open={creating} onClose={() => setCreating(false)} />
+      <PersonalMissionSheet open={creatingPerso} onClose={() => setCreatingPerso(false)} />
     </>
   );
 }

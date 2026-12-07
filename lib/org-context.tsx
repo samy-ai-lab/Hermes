@@ -168,7 +168,7 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
         state.assignees.filter((a) => a.user_id === userId && isWork(missionById[a.mission_id]) && isOpen(missionById[a.mission_id].status)).length,
       lateCountOf: (userId) =>
         state.assignees.filter((a) => a.user_id === userId && isWork(missionById[a.mission_id]) && isLate(missionById[a.mission_id])).length,
-      canManage: (m) => isStaff || (!!m?.pole_id && respoPoles.includes(m.pole_id)),
+      canManage: (m) => isStaff || (!!m?.pole_id && respoPoles.includes(m.pole_id)) || (!!m?.is_personal && m.created_by === meId),
       canReview: (m) =>
         !!m &&
         m.status === "rendu" &&

@@ -17,9 +17,12 @@ Next.js + Supabase + Vercel. Plan complet : voir le document « plan-appli-gesti
 - **Indisponibilités perso** : soirée, anniversaire, colles (ponctuelles ou chaque semaine), ajoutées depuis « Ma semaine » ; le bureau voit seulement « occupé ».
 - **Alternance** : réglée une fois puis repliée en résumé ; semaines entières en entreprise pendant les vacances scolaires (dates saisies par le super admin) ou sur des périodes ajoutées à la main.
 - **Administration** : vue des assos (membres, pôles, missions en cours, présidence), fiche détaillée par asso (membres par rôle, changement de rôle, retrait, invitations, suppression), comptes en attente avec recherche, vacances scolaires.
+- **Missions perso** : chacun peut lancer une mission de sa propre initiative (étiquette Perso), la terminer sans validation ; le bureau les voit dans le bilan (« Initiatives personnelles »).
+- **Suivi de la répartition** : sur une mission de pôle, étapes confiée, reçue par les respos, découpée, validée, clôturée, avec les noms. Les respos voient leurs missions de pôle en arborescence avec les sous-missions dessous. Le bilan liste le travail réalisé, sous-missions comprises.
+- **Semaines en entreprise repérées** : pour les alternants, les semaines sans aucun cours dans l'emploi du temps importé (et les périodes notées « vacances », « férié »…) comptent comme semaines entières en entreprise.
 - Toujours là : push sur téléphone, relances automatiques J-2, jour J et retard, bilan « qui a fait quoi ».
 
-**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`, `0007_comptes_en_attente.sql`, `0008_alternance.sql`, `0009_annonces_agenda.sql`.
+**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`, `0007_comptes_en_attente.sql`, `0008_alternance.sql`, `0009_annonces_agenda.sql`, `0010_missions_perso_vacances_auto.sql`, puis `0011_sondages_bureau.sql`.
 
 **Où en est ma base ?** Colle `supabase/VERIFIER-LA-BASE.sql` dans le SQL Editor : il liste chaque étape (OK ou A FAIRE) et le fichier ou la commande à lancer. Il ne modifie rien.
 

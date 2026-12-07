@@ -7,7 +7,7 @@ import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
 import { Avatar, Button, Card, Chip, ErrorText, Field, LinkButton, Sheet, StatusChip, cn, inputClass } from "@/components/ui";
-import { daysLeft, dueText, isLate, longDay, personName, shortDay, toLocalInput } from "@/lib/format";
+import { daysLeft, dueText, isLate, longDay, personName, plural, shortDay, toLocalInput } from "@/lib/format";
 
 // ---------- Actions ----------
 
@@ -61,7 +61,10 @@ export function MissionRow({ mission, userId, showPeople = false }: { mission: a
       <span className="flex min-w-0 flex-1 flex-col gap-2 px-3.5 py-3">
         <span className="flex items-start justify-between gap-2">
           <span className="min-w-0">
-            <span className="block text-[17px] font-bold leading-tight">{mission.title}</span>
+            <span className="block text-[17px] font-bold leading-tight">
+              {mission.is_personal && <PersoBadge />}
+              {mission.title}
+            </span>
             {parent && <span className="mt-0.5 block truncate text-[13px] text-muted">Pour {parent.title}</span>}
             {!parent && mission.target_type === "pole" && pole && <span className="mt-0.5 block text-[13px] text-muted">Pôle {pole.name}</span>}
           </span>
@@ -545,3 +548,201 @@ export function AiSplitSheet({ mission, open, onClose }: { mission: any; open: b
 }
 
 export { Chip };
+
+
+// ---------- Mission personnelle ----------
+
+export function PersoBadge() {
+  return <span className="mr-1.5 inline-flex -translate-y-px items-center rounded-full bg-brand-soft px-2 py-0.5 align-middle text-[12px] font-bold text-brand-ink">Perso</span>;
+}
+
+/** Lancer une mission de sa propre initiative : elle est à soi, sans validation par un tiers. */
+export function PersonalMissionSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [title, setTitle] = useState("");
+  const [context, setContext] = useState("");
+  const [due, setDue] = useState("");
+  const [pole, setPole] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const myPoles = o.poles.filter((p) => o.poleMembers.some((pm) => pm.pole_id === p.id && pm.user_id === o.me?.id));
+
+  useEffect(() => {
+    if (!open) return;
+    setTitle("");
+    setContext("");
+    setDue("");
+    setPole(myPoles.length === 1 ? myPoles[0].id : "");
+    setError(null);
+  }, [open]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return setError("Donne un titre à ta mission.");
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.rpc("create_personal_mission", {
+      p_org: o.org.id,
+      p_title: title.trim(),
+      p_context: context.trim() || null,
+      p_expected: null,
+      p_due: due ? new Date(`${due}T18:00`).toISOString() : null,
+      p_pole: pole || null,
+    });
+    setBusy(false);
+    if (error) return setError(error.message);
+    await o.reload();
+    toast("Mission perso lancée. Le bureau la verra dans le bilan.");
+    onClose();
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Lancer une mission perso">
+      <form onSubmit={submit} className="flex flex-col gap-3.5">
+        <p className="text-[14px] text-muted">
+          Une idée que tu prends en main toi-même : une recherche, des contacts à trouver, un outil à monter… Elle apparaît dans tes missions avec l'étiquette Perso,
+          et le bureau voit tes initiatives dans le bilan.
+        </p>
+        <Field label="Ce que tu fais">
+          <input className={inputClass} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="Trouver 20 contacts de partenaires tech" />
+        </Field>
+        <Field label="Pourquoi, et ce que tu vises (facultatif)">
+          <textarea className={cn(inputClass, "min-h-24 py-2.5")} value={context} onChange={(e) => setContext(e.target.value)} />
+        </Field>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <Field label="Pour quand (facultatif)">
+            <input type="date" className={inputClass} value={due} onChange={(e) => setDue(e.target.value)} />
+          </Field>
+          {myPoles.length > 0 && (
+            <Field label="Pôle concerné (facultatif)">
+              <select className={inputClass} value={pole} onChange={(e) => setPole(e.target.value)}>
+                <option value="">Aucun</option>
+                {myPoles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </div>
+        <ErrorText error={error} />
+        <Button type="submit" disabled={busy}>
+          {busy ? "Création…" : "Lancer ma mission"}
+        </Button>
+      </form>
+    </Sheet>
+  );
+}
+
+// ---------- Arborescence : la mission principale et ses sous-missions ----------
+
+/** Une mission principale, dépliable, avec ses sous-missions juste en dessous. */
+export function MissionTree({ mission, defaultOpen = false }: { mission: any; defaultOpen?: boolean }) {
+  const o = useOrg();
+  const [open, setOpen] = useState(defaultOpen);
+  const children = o.childrenOf(mission.id).sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"));
+  const pole = o.poles.find((p) => p.id === mission.pole_id);
+  const respos = o.assigneesOf(mission.id);
+  const done = children.filter((c) => c.status === "valide").length;
+  const toReview = children.filter((c) => c.status === "rendu").length;
+  const late = children.filter(isLate).length;
+  const pct = children.length ? Math.round((done / children.length) * 100) : 0;
+  const isPoleRoot = mission.target_type === "pole";
+  const sub = isPoleRoot
+    ? `Pôle ${pole?.name ?? ""}${respos.length ? `, reçue par ${respos.map(personName).join(", ")}` : ""}`
+    : respos.length
+    ? `Confiée à ${respos.map(personName).join(", ")}`
+    : "Pas encore confiée";
+
+  return (
+    <div className="overflow-hidden rounded-md bg-white shadow-card">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-start gap-3 px-4 py-3.5 text-left hover:bg-paper/60">
+        <span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: o.colorOf(mission) }} />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-[17px] font-bold leading-tight">
+              {mission.is_personal && <PersoBadge />}
+              {mission.title}
+            </span>
+            <StatusChip mission={mission} children={children} />
+          </span>
+          <span className="mt-0.5 block text-[13px] text-muted">
+            {sub}
+            {mission.due_at ? `, pour ${shortDay(mission.due_at)}` : ""}
+          </span>
+          {children.length > 0 && (
+            <span className="mt-2.5 flex items-center gap-3">
+              <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#E3E7EF]">
+                <span className="block h-full rounded-full bg-done transition-[width] duration-500" style={{ width: `${pct}%` }} />
+              </span>
+              <span className="shrink-0 text-[13px] font-semibold">
+                {done}/{children.length} validée{done > 1 ? "s" : ""}
+              </span>
+            </span>
+          )}
+          {(toReview > 0 || late > 0) && (
+            <span className="mt-1.5 flex flex-wrap gap-x-3 text-[13px] font-semibold">
+              {toReview > 0 && <span className="text-wait">{plural(toReview, "rendu à valider", "rendus à valider")}</span>}
+              {late > 0 && <span className="text-late">{plural(late, "en retard", "en retard")}</span>}
+            </span>
+          )}
+        </span>
+        <span aria-hidden="true" className={cn("mt-1 shrink-0 text-muted transition-transform", open && "rotate-180")}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+      {open && (
+        <div className="border-t border-rule">
+          {children.length === 0 ? (
+            <p className="px-4 py-3 text-[14px] text-muted">
+              {isPoleRoot ? "Pas encore découpée en sous-missions." : "Pas de sous-missions : c'est une mission confiée directement."}
+            </p>
+          ) : (
+            <ul className="relative py-1">
+              <span aria-hidden="true" className="absolute bottom-4 left-[21px] top-4 w-0.5 rounded-full bg-[#E3E7EF]" />
+              {children.map((c) => {
+                const who = o.assigneesOf(c.id)[0];
+                const validator = c.validated_by ? o.profileById[c.validated_by] : null;
+                return (
+                  <li key={c.id}>
+                    <Link href={`/org/${o.org.id}/mission/${c.id}`} className="relative flex items-center gap-3 py-2.5 pl-4 pr-4 hover:bg-paper/60">
+                      <span
+                        aria-hidden="true"
+                        className={cn("relative z-10 h-3 w-3 shrink-0 rounded-full border-[3px] bg-white", c.status === "valide" ? "border-done bg-done" : c.status === "rendu" ? "border-wait" : isLate(c) ? "border-late" : "border-ink")}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold">{c.title}</span>
+                        <span className="block truncate text-[13px] text-muted">
+                          {who ? personName(who) : "Personne"}
+                          {c.status === "valide"
+                            ? `, validée${validator ? ` par ${personName(validator)}` : ""}`
+                            : c.status === "rendu"
+                            ? ", rendue, à valider"
+                            : c.due_at
+                            ? `, ${dueText(c).toLowerCase()}`
+                            : ""}
+                        </span>
+                      </span>
+                      {who && <span className="hidden sm:block"><Avatar person={who} size={28} /></span>}
+                      <StatusChip mission={c} />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-x-5 border-t border-rule px-4 py-2.5">
+            <Link href={`/org/${o.org.id}/mission/${mission.id}`} className="min-h-11 content-center text-[14px] font-bold underline decoration-brand decoration-2 underline-offset-4">
+              Ouvrir la mission
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

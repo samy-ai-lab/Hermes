@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOrg } from "@/lib/org-context";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Avatar, Card, Empty, Segmented, cn } from "@/components/ui";
+import { Avatar, Card, Empty, Segmented, StatusChip, cn } from "@/components/ui";
 import { formatDateTime, isLate, isOpen, personName, plural } from "@/lib/format";
 
 /** Phrase du journal : « Léa Martin a rendu Logo du gala ». */
@@ -29,6 +29,10 @@ function sentence(action: string, meta: any) {
       return { before: "a clôturé", after: "" };
     case "edit_due":
       return { before: "a changé l'échéance de", after: "" };
+    case "personal_create":
+      return { before: "a lancé une mission perso :", after: "" };
+    case "personal_done":
+      return { before: "a terminé sa mission perso", after: "" };
     default:
       return { before: "a modifié", after: "" };
   }
@@ -69,6 +73,8 @@ export default function Bilan() {
   const late = work.filter(isLate);
   const toReview = work.filter((m) => m.status === "rendu");
   const done = work.filter((m) => m.status === "valide" && m.validated_at && new Date(m.validated_at).getTime() > since);
+  const doneList = [...done].sort((a, b) => b.validated_at.localeCompare(a.validated_at));
+  const personal = o.missions.filter((m) => m.is_personal).sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   // Une personne est active si elle a fait quelque chose sur la période : rendre, valider, clôturer, confier.
   const activeIds = new Set(recentLog.map((l) => l.actor_id));
@@ -86,12 +92,13 @@ export default function Bilan() {
         late: mine.filter(isLate).length,
         done: mine.filter((x) => x.status === "valide" && x.validated_at && new Date(x.validated_at).getTime() > since).length,
         reviewed,
+        perso: mine.filter((x) => x.is_personal).length,
         active: activeIds.has(m.user_id),
       };
     })
     .sort((a, b) => b.late - a.late || b.open - a.open || b.done - a.done);
   const maxLoad = Math.max(1, ...people.map((p) => p.open));
-  const idle = people.filter((p) => !p.active && p.open === 0);
+  const idle = people.filter((p) => !p.active && p.open === 0 && p.done === 0);
 
   const byPole = o.poles.map((p) => {
     const ms = o.missions.filter((m) => m.pole_id === p.id && m.parent_id);
@@ -141,6 +148,67 @@ export default function Bilan() {
 
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="p-4">
+            <h2 className="pb-1 text-[17px] font-bold">Travail réalisé</h2>
+            <p className="pb-3 text-[13px] text-muted">Missions, sous-missions et missions perso terminées sur la période, avec qui les a faites.</p>
+            {doneList.length === 0 && <p className="text-[14px] text-muted">Rien de terminé sur la période.</p>}
+            <ul className="flex flex-col">
+              {doneList.slice(0, 30).map((m) => {
+                const who = o.assigneesOf(m.id);
+                const parent = m.parent_id ? o.missionById[m.parent_id] : null;
+                const validator = m.validated_by ? o.profileById[m.validated_by] : null;
+                return (
+                  <li key={m.id} className="flex items-center gap-3 border-t border-rule py-2.5 first:border-t-0">
+                    <span className="flex -space-x-1.5">
+                      {who.slice(0, 2).map((p) => (
+                        <span key={p.id} className="rounded-full ring-2 ring-white">
+                          <Avatar person={p} size={28} />
+                        </span>
+                      ))}
+                    </span>
+                    <Link href={`/org/${o.org.id}/mission/${m.id}`} className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold">
+                        {m.is_personal && <span className="mr-1.5 rounded-full bg-brand-soft px-1.5 py-px text-[11px] font-bold text-brand-ink">Perso</span>}
+                        {m.title}
+                      </span>
+                      <span className="block truncate text-[13px] text-muted">
+                        {who.map(personName).join(", ") || "Personne"}
+                        {parent ? `, pour ${parent.title}` : ""}
+                        {!m.is_personal && validator ? `, validée par ${personName(validator)}` : ""}
+                      </span>
+                    </Link>
+                    <span className="shrink-0 text-[12px] text-muted">{new Date(m.validated_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+
+          <Card className="p-4">
+            <h2 className="pb-1 text-[17px] font-bold">Initiatives personnelles</h2>
+            <p className="pb-3 text-[13px] text-muted">Ce que les membres lancent d'eux-mêmes. De bonnes idées de missions à confier.</p>
+            {personal.length === 0 && <p className="text-[14px] text-muted">Aucune mission perso pour l'instant.</p>}
+            <ul className="flex flex-col">
+              {personal.slice(0, 20).map((m) => {
+                const author = o.profileById[m.created_by];
+                return (
+                  <li key={m.id} className="flex items-center gap-3 border-t border-rule py-2.5 first:border-t-0">
+                    <Avatar person={author ?? { full_name: "?" }} size={28} />
+                    <Link href={`/org/${o.org.id}/mission/${m.id}`} className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-semibold">{m.title}</span>
+                      <span className="block truncate text-[13px] text-muted">
+                        {author ? personName(author) : "Un membre"}, lancée le {new Date(m.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
+                      </span>
+                    </Link>
+                    <StatusChip mission={m} />
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="p-4">
             <h2 className="pb-3 text-[17px] font-bold">Charge par personne</h2>
             {people.length === 0 && <p className="text-[14px] text-muted">Aucun membre.</p>}
             <ul className="flex flex-col gap-3">
@@ -150,6 +218,7 @@ export default function Bilan() {
                   p.late ? `${p.late} en retard` : "",
                   p.done ? `${p.done} terminée${p.done > 1 ? "s" : ""}` : "",
                   p.reviewed ? `${p.reviewed} validation${p.reviewed > 1 ? "s" : ""}` : "",
+                  p.perso ? `${p.perso} perso` : "",
                 ].filter(Boolean);
                 return (
                   <li key={p.member.user_id} className="flex items-center gap-3">

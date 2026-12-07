@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Segmented, SectionTitle, Sheet, Switch, cn, inputClass } from "@/components/ui";
 import { hourLabel, isOpen, longDay, personName, plural, shortDay } from "@/lib/format";
-import { DAY_END, DAY_START, addDays, addHours, dayIndex, sameDay, slotRows, startOfWeek, weekDays, weekLabel } from "@/lib/week";
+import { HOUR_RANGES, addDays, addHours, dayIndex, hoursOf, sameDay, slotRows, startOfWeek, weekDays, weekLabel } from "@/lib/week";
 
-const HOURS = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i);
+type Range = { start: number; end: number };
+const RangeCtx = createContext<Range>({ start: 7, end: 22.5 });
+const RANGE_KEY = "hermes-agenda-heures";
 const ROW = 22; // hauteur d'une demi-heure, en pixels
 const DAY_SHORT = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
@@ -21,6 +23,21 @@ export default function AgendaPage() {
   const canTeam = o.isStaff || o.isRespo;
   const [view, setView] = useState<"moi" | "equipe">("moi");
   const [monday, setMonday] = useState(() => startOfWeek(new Date()));
+  // Plage d'heures affichée, gardée sur cet appareil.
+  const [rangeId, setRangeId] = useState<string>("soiree");
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(RANGE_KEY);
+      if (v && HOUR_RANGES.some((r) => r.id === v)) setRangeId(v);
+    } catch {}
+  }, []);
+  const range = HOUR_RANGES.find((r) => r.id === rangeId) ?? HOUR_RANGES[0];
+  const pickRange = (id: string) => {
+    setRangeId(id);
+    try {
+      localStorage.setItem(RANGE_KEY, id);
+    } catch {}
+  };
 
   const nav = (
     <div className="flex items-center gap-2">
@@ -54,9 +71,28 @@ export default function AgendaPage() {
           ) : (
             <span />
           )}
-          {nav}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-[14px] font-semibold text-muted">
+              <span className="hidden sm:inline">Heures</span>
+              <select
+                className="min-h-11 rounded-md border-[1.5px] border-[#8A94AB] bg-white px-3 text-[14px] font-semibold text-ink hover:border-ink focus:border-accent focus:outline-none"
+                value={range.id}
+                onChange={(e) => pickRange(e.target.value)}
+                aria-label="Heures affichées"
+              >
+                {HOUR_RANGES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {nav}
+          </div>
         </div>
-        {view === "moi" ? <MyWeek monday={monday} /> : <TeamAgenda monday={monday} />}
+        <RangeCtx.Provider value={{ start: range.start, end: range.end }}>
+          {view === "moi" ? <MyWeek monday={monday} /> : <TeamAgenda monday={monday} />}
+        </RangeCtx.Provider>
       </PageBody>
     </>
   );
@@ -67,6 +103,9 @@ export default function AgendaPage() {
 // =====================================================================
 
 function MyWeek({ monday }: { monday: Date }) {
+  const range = useContext(RangeCtx);
+  const HOURS = hoursOf(range.start, range.end);
+  const totalRows = Math.round((range.end - range.start) * 2);
   const o = useOrg();
   const toast = useToast();
   const supabase = useMemo(() => createClient(), []);
@@ -207,15 +246,16 @@ function MyWeek({ monday }: { monday: Date }) {
           </div>
           {/* Grille horaire (ordinateur) */}
           <div className="relative mt-3 hidden lg:block">
-            <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))]" style={{ gridTemplateRows: `repeat(${HOURS.length * 2}, ${ROW}px)` }}>
+            <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))]" style={{ gridTemplateRows: `repeat(${totalRows}, ${ROW}px)` }}>
               {HOURS.map((h, i) => (
-                <span key={h} className="-translate-y-2 pr-2 text-right text-[12px] text-muted" style={{ gridColumn: 1, gridRow: `${i * 2 + 1} / span 2` }}>
+                <span key={h} className="-translate-y-2 pr-2 text-right text-[12px] text-muted" style={{ gridColumn: 1, gridRow: `${i * 2 + 1} / span ${Math.min(2, totalRows - i * 2)}` }}>
                   {h}h
                 </span>
               ))}
               {days.map((d, di) =>
                 HOURS.map((h, hi) => {
                   const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h);
+                  const rowStart = Math.round((h - range.start) * 2) + 1;
                   return (
                     <button
                       key={`${di}-${h}`}
@@ -223,7 +263,7 @@ function MyWeek({ monday }: { monday: Date }) {
                       aria-label={`Réserver ${DAY_SHORT[di]} ${h}h`}
                       onClick={() => setReserve({ start })}
                       className={cn("border-l border-t border-[#E3E7EF] transition-colors hover:bg-accent-soft", sameDay(d, now) && "bg-brand-soft/40")}
-                      style={{ gridColumn: di + 2, gridRow: `${hi * 2 + 1} / span 2` }}
+                      style={{ gridColumn: di + 2, gridRow: `${Math.max(1, rowStart)} / span ${Math.max(1, Math.min(2, totalRows - rowStart + 1))}` }}
                     />
                   );
                 })
@@ -232,7 +272,7 @@ function MyWeek({ monday }: { monday: Date }) {
                 const s = new Date(it.starts_at);
                 const e = new Date(it.ends_at);
                 const di = dayIndex(monday, s);
-                const rows = slotRows(s, e);
+                const rows = slotRows(s, e, range.start, range.end);
                 if (di < 0 || di > 6 || !rows) return null;
                 return (
                   <WeekBlock key={i} it={it} style={{ gridColumn: di + 2, gridRow: `${rows.start} / ${rows.end}` }} onFree={() => setFree(it)} />
@@ -559,6 +599,8 @@ function ReserveSheet({
 type Slot = { slot_start: string; free_count: number; busy_count: number; unknown_count: number };
 
 function TeamAgenda({ monday }: { monday: Date }) {
+  const range = useContext(RangeCtx);
+  const HOURS = hoursOf(range.start, range.end);
   const o = useOrg();
   const supabase = useMemo(() => createClient(), []);
   const days = weekDays(monday);
@@ -639,7 +681,7 @@ function TeamAgenda({ monday }: { monday: Date }) {
         out.push({ start, free: Math.min(a.free_count, b.free_count), unknown: Math.max(a.unknown_count, b.unknown_count) });
       }
     return out.sort((x, y) => y.free - x.free || x.start.getTime() - y.start.getTime()).slice(0, 3);
-  }, [slots, monday]);
+  }, [slots, monday, range.start, range.end]);
 
   const shade = (s?: Slot) => {
     if (!s || total === 0) return { bg: "#FFFFFF", fg: "#56607A" };

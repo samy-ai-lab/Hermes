@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Avatar, Button, ConfirmSheet, ErrorText, Field, Segmented, Sheet, Switch, cn, inputClass } from "@/components/ui";
-import { formatDateTime, hourLabel, plural } from "@/lib/format";
+import { formatDateTime, hourLabel, personName, plural } from "@/lib/format";
 
 export type Post = {
   id: string;
@@ -80,7 +80,8 @@ export function PostCard({ post, onChange, compact = false }: { post: Post; onCh
   const author = post.author_id ? o.profileById[post.author_id] : null;
   const closed = !!post.closes_at && new Date(post.closes_at) < new Date();
   const eventPast = !!post.event_ends_at && new Date(post.event_ends_at) < new Date();
-  const showResults = post.kind === "sondage" && (!!post.my_vote || closed);
+  // Le bureau voit toujours les résultats ; les membres après avoir voté.
+  const showResults = post.kind === "sondage" && (!!post.my_vote || closed || o.isStaff);
 
   async function vote(optionId: string) {
     if (closed || busy) return;
@@ -173,8 +174,9 @@ export function PostCard({ post, onChange, compact = false }: { post: Post; onCh
             {plural(post.total_votes, "vote", "votes")}
             {post.closes_at && (closed ? ", sondage terminé" : `, jusqu'au ${formatDateTime(post.closes_at).toLowerCase()}`)}
             {!closed && post.my_vote && ". Tu peux changer ton vote."}
-            {!closed && !post.my_vote && ". Les résultats s'affichent après ton vote."}
+            {!closed && !post.my_vote && !o.isStaff && ". Les résultats s'affichent après ton vote."}
           </p>
+          {o.isStaff && !compact && <PollVoters post={post} />}
         </div>
       )}
 
@@ -340,5 +342,79 @@ export function ComposerSheet({ open, onClose, onPosted }: { open: boolean; onCl
         </Button>
       </form>
     </Sheet>
+  );
+}
+
+
+/** Bureau : qui a répondu à quoi, et qui n'a pas encore répondu. Les membres ne voient que les pourcentages. */
+function PollVoters({ post }: { post: Post }) {
+  const o = useOrg();
+  const supabase = useMemo(() => createClient(), []);
+  const [open, setOpen] = useState(false);
+  const [voters, setVoters] = useState<{ option_id: string; user_id: string; full_name: string }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    supabase.rpc("poll_voters", { p_announcement: post.id }).then(({ data, error }: any) => {
+      if (error) setError(error.message);
+      else setVoters(data ?? []);
+    });
+  }, [open, post.id, post.total_votes, supabase]);
+
+  const voted = new Set((voters ?? []).map((v) => v.user_id));
+  const missing = o.members.filter((m) => m.profiles && !voted.has(m.user_id));
+
+  return (
+    <div className="rounded-md bg-paper/70">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left text-[14px] font-bold">
+        <span className="flex flex-col py-1.5 leading-tight">
+          Qui a répondu ?
+          <span className="text-[12px] font-semibold text-muted">Visible par le bureau seulement</span>
+        </span>
+        <span className="flex shrink-0 items-center text-muted">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={cn("transition-transform", open && "rotate-180")}>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+      {open && (
+        <div className="flex flex-col gap-3 px-3 pb-3">
+          <ErrorText error={error} />
+          {voters === null && !error && <p className="text-[13px] text-muted">Chargement…</p>}
+          {voters &&
+            (post.options ?? []).map((opt) => {
+              const list = voters.filter((v) => v.option_id === opt.id);
+              return (
+                <div key={opt.id} className="flex flex-col gap-1.5">
+                  <p className="text-[13px] font-bold">
+                    {opt.label} <span className="font-semibold text-muted">({list.length})</span>
+                  </p>
+                  {list.length === 0 ? (
+                    <p className="text-[13px] text-muted">Personne</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {list.map((v) => (
+                        <span key={v.user_id} className="flex items-center gap-1.5 rounded-full bg-white py-0.5 pl-0.5 pr-2.5 text-[13px] font-semibold">
+                          <Avatar person={o.profileById[v.user_id] ?? { full_name: v.full_name }} size={22} />
+                          {v.full_name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          {voters && missing.length > 0 && (
+            <div className="flex flex-col gap-1.5 border-t border-rule pt-2.5">
+              <p className="text-[13px] font-bold">
+                Pas encore répondu <span className="font-semibold text-muted">({missing.length})</span>
+              </p>
+              <p className="text-[13px] text-muted">{missing.map((m) => personName(m.profiles)).join(", ")}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
