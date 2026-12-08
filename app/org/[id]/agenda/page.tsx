@@ -12,6 +12,11 @@ import { HOUR_RANGES, addDays, addHours, dayIndex, hoursOf, sameDay, slotRows, s
 
 type Range = { start: number; end: number };
 const RangeCtx = createContext<Range>({ start: 7, end: 22.5 });
+/** Barre « Heures » et navigation de semaine, affichée juste au-dessus de la grille. */
+const ToolbarCtx = createContext<React.ReactNode>(null);
+/** Ouvrir le détail d'une réunion depuis n'importe quel bloc de l'agenda. */
+const OpenEventCtx = createContext<(id: string) => void>(() => {});
+
 const RANGE_KEY = "hermes-agenda-heures";
 const ROW = 22; // hauteur d'une demi-heure, en pixels
 const DAY_SHORT = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -41,6 +46,7 @@ export default function AgendaPage() {
     } catch {}
   };
 
+  const [openEvent, setOpenEvent] = useState<string | null>(null);
   const nav = (
     <div className="flex items-center gap-2">
       <Button variant="secondary" aria-label="Semaine précédente" onClick={() => setMonday((m) => addDays(m, -7))}>
@@ -54,6 +60,27 @@ export default function AgendaPage() {
       </Button>
     </div>
   );
+
+  const toolbar = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+            <label className="flex items-center gap-2 text-[14px] font-semibold text-muted">
+              <span className="hidden sm:inline">Heures</span>
+              <select
+                className="min-h-11 rounded-md border-[1.5px] border-[#8A94AB] bg-white px-3 text-[14px] font-semibold text-ink hover:border-ink focus:border-accent focus:outline-none"
+                value={range.id}
+                onChange={(e) => pickRange(e.target.value)}
+                aria-label="Heures affichées"
+              >
+                {HOUR_RANGES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {nav}
+          </div>
+          );
 
   return (
     <>
@@ -83,28 +110,15 @@ export default function AgendaPage() {
           ) : (
             <span />
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-[14px] font-semibold text-muted">
-              <span className="hidden sm:inline">Heures</span>
-              <select
-                className="min-h-11 rounded-md border-[1.5px] border-[#8A94AB] bg-white px-3 text-[14px] font-semibold text-ink hover:border-ink focus:border-accent focus:outline-none"
-                value={range.id}
-                onChange={(e) => pickRange(e.target.value)}
-                aria-label="Heures affichées"
-              >
-                {HOUR_RANGES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {nav}
-          </div>
         </div>
         <RangeCtx.Provider value={{ start: range.start, end: range.end }}>
-          {view === "moi" ? <MyWeek key={`moi-${refresh}`} monday={monday} /> : <TeamAgenda key={`eq-${refresh}`} monday={monday} />}
+          <ToolbarCtx.Provider value={toolbar}>
+            <OpenEventCtx.Provider value={setOpenEvent}>
+              {view === "moi" ? <MyWeek key={`moi-${refresh}`} monday={monday} /> : <TeamAgenda key={`eq-${refresh}`} monday={monday} />}
+            </OpenEventCtx.Provider>
+          </ToolbarCtx.Provider>
         </RangeCtx.Provider>
+        <EventDetailSheet eventId={openEvent} onClose={() => setOpenEvent(null)} onChanged={() => setRefresh((n) => n + 1)} />
         {canTeam && <EventSheet open={newEvent} onClose={() => setNewEvent(false)} onCreated={() => setRefresh((n) => n + 1)} />}
       </PageBody>
     </>
@@ -117,6 +131,8 @@ export default function AgendaPage() {
 
 function MyWeek({ monday }: { monday: Date }) {
   const range = useContext(RangeCtx);
+  const toolbar = useContext(ToolbarCtx);
+  const openEvent = useContext(OpenEventCtx);
   const HOURS = hoursOf(range.start, range.end);
   const totalRows = Math.round((range.end - range.start) * 2);
   const o = useOrg();
@@ -216,7 +232,9 @@ function MyWeek({ monday }: { monday: Date }) {
           {invites.map((x) => (
             <Card key={x.event_id} className="flex flex-col gap-2.5 p-4 lg:flex-row lg:items-center">
               <div className="flex-1">
-                <p className="text-[16px] font-bold">{x.events.title}</p>
+                <button type="button" onClick={() => openEvent(x.event_id)} className="text-left text-[16px] font-bold underline decoration-brand decoration-2 underline-offset-4">
+                  {x.events.title}
+                </button>
                 <p className="text-[14px] text-muted">
                   {longDay(x.events.starts_at)}, {hourLabel(x.events.starts_at)} à {hourLabel(x.events.ends_at)}
                   {x.events.place ? `, ${x.events.place}` : ""}
@@ -232,6 +250,8 @@ function MyWeek({ monday }: { monday: Date }) {
           ))}
         </div>
       )}
+
+      {toolbar}
 
       {/* Trajets des missions, alignés sur les jours */}
       <Card className="overflow-x-auto p-3 lg:p-4">
@@ -288,7 +308,7 @@ function MyWeek({ monday }: { monday: Date }) {
                 const rows = slotRows(s, e, range.start, range.end);
                 if (di < 0 || di > 6 || !rows) return null;
                 return (
-                  <WeekBlock key={i} it={it} style={{ gridColumn: di + 2, gridRow: `${rows.start} / ${rows.end}` }} onFree={() => setFree(it)} />
+                  <WeekBlock key={i} it={it} style={{ gridColumn: di + 2, gridRow: `${rows.start} / ${rows.end}` }} onFree={() => (it.kind === "evenement" && it.ref_id ? openEvent(it.ref_id) : setFree(it))} />
                 );
               })}
             </div>
@@ -319,8 +339,8 @@ function MyWeek({ monday }: { monday: Date }) {
             <button
               key={i}
               type="button"
-              disabled={it.kind !== "creneau" && it.kind !== "perso"}
-              onClick={() => setFree(it)}
+              disabled={it.kind !== "creneau" && it.kind !== "perso" && it.kind !== "evenement"}
+              onClick={() => (it.kind === "evenement" && it.ref_id ? openEvent(it.ref_id) : setFree(it))}
               className="flex min-h-12 items-center gap-3 border-t border-rule py-2 text-left first:border-t-0"
             >
               <span className="w-[92px] shrink-0 text-[14px] text-muted">
@@ -329,7 +349,7 @@ function MyWeek({ monday }: { monday: Date }) {
               <span aria-hidden="true" className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: it.kind === "cours" ? "#C9D0DD" : it.kind === "entreprise" ? "#FF6B3D" : it.kind === "perso" ? "#7A4A00" : it.kind === "evenement" ? "#14213D" : it.color ?? "#2F5BEA" }} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-bold">{it.title}</span>
-                <span className="block text-[13px] text-muted">{it.kind === "cours" ? "Cours" : it.kind === "entreprise" ? "Alternance" : it.kind === "perso" ? "Indisponible, touche pour supprimer" : it.kind === "evenement" ? "Événement" : "Créneau réservé, touche pour le libérer"}</span>
+                <span className="block text-[13px] text-muted">{it.kind === "cours" ? "Cours" : it.kind === "entreprise" ? "Alternance" : it.kind === "perso" ? "Indisponible, touche pour supprimer" : it.kind === "evenement" ? "Réunion, touche pour voir le détail" : "Créneau réservé, touche pour le libérer"}</span>
               </span>
             </button>
           ))}
@@ -420,10 +440,10 @@ function WeekBlock({ it, style, onFree }: { it: Item; style: React.CSSProperties
     );
   if (it.kind === "evenement")
     return (
-      <div className={cn(base, "pointer-events-none bg-ink text-white")} style={style}>
+      <button type="button" onClick={onFree} className={cn(base, "bg-ink text-white hover:bg-ink-2")} style={style} aria-label={`${it.title}, voir la réunion`}>
         <strong className="block truncate">{it.title}</strong>
         {hourLabel(it.starts_at)}
-      </div>
+      </button>
     );
   return (
     <button type="button" onClick={onFree} className={cn(base, "text-white")} style={{ ...style, background: it.color ?? "#2F5BEA" }} aria-label={`${it.title}, libérer ce créneau`}>
@@ -612,6 +632,7 @@ function ReserveSheet({
 type Slot = { slot_start: string; free_count: number; busy_count: number; unknown_count: number };
 
 function TeamAgenda({ monday }: { monday: Date }) {
+  const toolbar = useContext(ToolbarCtx);
   const range = useContext(RangeCtx);
   const HOURS = hoursOf(range.start, range.end);
   const o = useOrg();
@@ -747,6 +768,8 @@ function TeamAgenda({ monday }: { monday: Date }) {
       </Card>
 
       <ErrorText error={error} />
+
+      {toolbar}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
         <Card className="min-w-0 flex-1 overflow-x-auto p-3 lg:p-4">
@@ -990,7 +1013,7 @@ function nextSlot() {
   return d;
 }
 
-function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onClose: () => void; onCreated: () => void; editing?: any }) {
   const o = useOrg();
   const toast = useToast();
   const supabase = useMemo(() => createClient(), []);
@@ -1000,6 +1023,7 @@ function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () =
   const [minutes, setMinutes] = useState(60);
   const [place, setPlace] = useState("");
   const [invited, setInvited] = useState<Set<string>>(new Set());
+  const [poles, setPoles] = useState<string[]>([]);
   const [announce, setAnnounce] = useState(false);
   const [people, setPeople] = useState<{ user_id: string; full_name: string; status: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -1007,60 +1031,81 @@ function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () =
   const meId = o.me?.id;
 
   // Groupes rapides : les pôles du respo (tous pour le bureau), le bureau, toute l'asso.
+  // Pôles qu'on peut cibler : tous pour le bureau, les siens pour un respo.
+  const targetable = useMemo(() => (o.isStaff ? o.poles : o.poles.filter((p: any) => o.respoPoles.includes(p.id))), [o.isStaff, o.poles, o.respoPoles]);
+  const membersOfPoles = useCallback(
+    (ids: string[]) => new Set(o.poleMembers.filter((pm: any) => ids.includes(pm.pole_id)).map((pm: any) => pm.user_id as string)),
+    [o.poleMembers]
+  );
+  const viaPole = useMemo(() => membersOfPoles(poles), [membersOfPoles, poles]);
+
   const groups = useMemo(() => {
-    const poles = o.isStaff ? o.poles : o.poles.filter((p: any) => o.respoPoles.includes(p.id));
-    const list = poles.map((p: any) => ({
-      id: `pole:${p.id}`,
-      label: `Pôle ${p.name}`,
-      color: p.color,
-      ids: o.poleMembers.filter((pm: any) => pm.pole_id === p.id).map((pm: any) => pm.user_id).filter((id: string) => id !== meId),
-    }));
+    const list: { id: string; label: string; color: string; ids: string[] }[] = [];
     if (o.isStaff) {
-      list.push({ id: "bureau", label: "Bureau", color: "#14213D", ids: o.members.filter((m: any) => ["president", "bureau"].includes(m.role)).map((m: any) => m.user_id).filter((id: string) => id !== meId) });
+      list.push({ id: "bureau", label: "Bureau", color: "#8A94AB", ids: o.members.filter((m: any) => ["president", "bureau"].includes(m.role)).map((m: any) => m.user_id).filter((id: string) => id !== meId) });
       list.push({ id: "tous", label: "Toute l'asso", color: "#FF6B3D", ids: o.members.map((m: any) => m.user_id).filter((id: string) => id !== meId) });
     }
     return list.filter((g) => g.ids.length > 0);
-  }, [o.isStaff, o.poles, o.respoPoles, o.poleMembers, o.members, meId]);
+  }, [o.isStaff, o.members, meId]);
 
   // Personnes qu'on peut inviter : tout le monde pour le bureau, ses pôles d'abord pour un respo.
   const candidates = useMemo(() => {
-    const mine = new Set(groups.flatMap((g) => g.ids));
+    const mine = membersOfPoles(targetable.map((p: any) => p.id));
     return o.members
       .map((m: any) => m.profiles)
       .filter((p: any) => p && p.id !== meId)
       .sort((a: any, b: any) => Number(mine.has(b.id)) - Number(mine.has(a.id)) || personName(a).localeCompare(personName(b), "fr"));
-  }, [o.members, groups, meId]);
+  }, [o.members, membersOfPoles, targetable, meId]);
 
   useEffect(() => {
     if (!open) return;
+    setError(null);
+    if (editing) {
+      // Modification : on repart de la réunion telle qu'elle est.
+      const st = new Date(editing.starts_at);
+      setTitle(editing.title ?? "");
+      setDay(dateInput(st));
+      setTime(`${pad(st.getHours())}:${pad(st.getMinutes())}`);
+      setMinutes(Math.max(15, Math.round((new Date(editing.ends_at).getTime() - st.getTime()) / 60000)));
+      setPlace(editing.place ?? "");
+      const evPoles: string[] = editing.pole_ids ?? [];
+      const fromPoles = membersOfPoles(evPoles);
+      setPoles(evPoles);
+      // Les membres des pôles ciblés sont invités d'office : on garde à part les invités ajoutés à la main.
+      setInvited(new Set((editing.attendees ?? []).map((a: any) => a.user_id).filter((id: string) => id !== meId && id !== editing.created_by && !fromPoles.has(id))));
+      setAnnounce(!!editing.announced);
+      return;
+    }
     const s = nextSlot();
     setTitle("");
     setDay(dateInput(s));
     setTime(`${pad(s.getHours())}:00`);
     setMinutes(60);
     setPlace("");
-    // Un respo invite son pôle par défaut ; le bureau choisit.
-    setInvited(new Set(!o.isStaff && groups[0] ? groups[0].ids : []));
-    setAnnounce(false);
-    setError(null);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Un respo cible son pôle par défaut, visible par toute l'asso ; le bureau choisit.
+    const first = !o.isStaff && targetable[0] ? [targetable[0].id] : [];
+    setPoles(first);
+    setInvited(new Set());
+    setAnnounce(first.length > 0);
+  }, [open, editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = day && time ? new Date(`${day}T${time}`) : null;
   const end = start ? new Date(start.getTime() + minutes * 60000) : null;
   const ids = useMemo(() => Array.from(invited), [invited]);
+  const everyone = useMemo(() => Array.from(new Set([...ids, ...Array.from(viaPole)])).filter((id) => id !== meId), [ids, viaPole, meId]);
 
   // Disponibilités des invités (affichées seulement si on a le droit de les voir).
   useEffect(() => {
-    if (!open || !start || ids.length === 0) return setPeople([]);
+    if (!open || !start || everyone.length === 0) return setPeople([]);
     let alive = true;
     (async () => {
-      const { data, error } = await supabase.rpc("slot_people", { p_org: o.org.id, p_users: ids, p_start: start.toISOString(), p_end: end!.toISOString() });
+      const { data, error } = await supabase.rpc("slot_people", { p_org: o.org.id, p_users: everyone, p_start: start.toISOString(), p_end: end!.toISOString() });
       if (alive) setPeople(error ? [] : data ?? []);
     })();
     return () => {
       alive = false;
     };
-  }, [open, day, time, minutes, ids, supabase, o.org.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, day, time, minutes, everyone, supabase, o.org.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id: string) =>
     setInvited((s) => {
@@ -1083,34 +1128,37 @@ function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () =
   async function create() {
     if (!title.trim()) return setError("Donne un nom à la réunion.");
     if (!start || isNaN(start.getTime())) return setError("Choisis une date et une heure.");
-    if (ids.length === 0 && !announce) return setError("Invite au moins une personne, ou annonce la réunion dans le canal.");
+    if (everyone.length === 0 && !announce) return setError("Choisis un pôle, invite au moins une personne, ou rends la réunion visible par toute l'asso.");
     setBusy(true);
     setError(null);
-    const { error } = await supabase.rpc("create_event", {
-      p_org: o.org.id,
-      p_title: title.trim(),
-      p_start: start.toISOString(),
-      p_end: end!.toISOString(),
-      p_users: ids,
-      p_place: place.trim() || null,
-      p_announce: announce,
-    });
+    const args = { p_title: title.trim(), p_start: start.toISOString(), p_end: end!.toISOString(), p_users: ids, p_place: place.trim() || null, p_announce: announce, p_poles: poles };
+    const { error } = editing
+      ? await supabase.rpc("update_event", { p_event: editing.id, ...args })
+      : await supabase.rpc("create_event", { p_org: o.org.id, ...args });
     setBusy(false);
     if (error) return setError(error.message);
-    toast(announce ? "Réunion créée et annoncée dans le canal" : `Réunion créée. ${plural(ids.length, "personne invitée", "personnes invitées")}.`);
+    toast(
+      editing
+        ? "Réunion modifiée. Les invités sont prévenus."
+        : announce
+        ? poles.length
+          ? "Réunion créée : le pôle est invité, le reste de l'asso la voit dans le canal"
+          : "Réunion créée et annoncée dans le canal"
+        : `Réunion créée. ${plural(everyone.length, "personne invitée", "personnes invitées")}.`
+    );
     onCreated();
     onClose();
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Nouvelle réunion">
+    <Sheet open={open} onClose={onClose} title={editing ? "Modifier la réunion" : "Nouvelle réunion"}>
       <div className="flex flex-col gap-4">
         <Field label="Nom">
-          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Réunion de pôle" maxLength={120} autoFocus />
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Réunion de pôle" maxLength={120} autoFocus={!editing} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Jour">
-            <input type="date" className={inputClass} value={day} min={dateInput(new Date())} onChange={(e) => setDay(e.target.value)} />
+            <input type="date" className={inputClass} value={day} min={editing ? undefined : dateInput(new Date())} onChange={(e) => setDay(e.target.value)} />
           </Field>
           <Field label="Heure">
             <input type="time" step={900} className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
@@ -1135,10 +1183,42 @@ function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () =
           <input className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Salle N16, ou lien Teams / Meet" />
         </Field>
 
+        {targetable.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-rule pt-4">
+            <span className="text-[15px] font-bold">Pour quel pôle ?</span>
+            <div className="flex flex-wrap gap-2">
+              {targetable.map((p: any) => {
+                const on = poles.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setPoles((list) => (on ? list.filter((x) => x !== p.id) : [...list, p.id]))}
+                    className={cn(
+                      "inline-flex min-h-10 items-center gap-2 rounded-full border-2 px-3.5 text-[14px] font-bold transition-colors",
+                      on ? "border-transparent text-white" : "border-rule bg-white text-ink hover:border-ink"
+                    )}
+                    style={on ? { background: p.color } : undefined}
+                  >
+                    {!on && <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />}
+                    Pôle {p.name}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[13px] text-muted">
+              {poles.length
+                ? `Ses membres sont invités d'office (${plural(viaPole.size - (viaPole.has(meId ?? "") ? 1 : 0), "personne", "personnes")}) et la réunion porte la pastille du pôle.`
+                : "Aucun pôle : invite les personnes une par une ci-dessous."}
+            </p>
+          </div>
+        )}
+
         <div className="flex flex-col gap-2.5 border-t border-rule pt-4">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[15px] font-bold">Qui inviter ?</span>
-            <span className="text-[13px] text-muted">{plural(ids.length, "personne", "personnes")}</span>
+            <span className="text-[15px] font-bold">{poles.length ? "Inviter aussi" : "Qui inviter ?"}</span>
+            <span className="text-[13px] text-muted">{plural(everyone.length, "invité", "invités")} au total</span>
           </div>
           {groups.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -1162,10 +1242,17 @@ function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () =
           )}
           <div className="max-h-56 overflow-y-auto rounded-md border border-rule bg-white">
             {candidates.map((p: any) => (
-              <label key={p.id} className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-rule px-3 last:border-b-0 hover:bg-paper">
-                <input type="checkbox" className="h-5 w-5 accent-[#FF6B3D]" checked={invited.has(p.id)} onChange={() => toggle(p.id)} />
+              <label key={p.id} className={cn("flex min-h-12 items-center gap-3 border-b border-rule px-3 last:border-b-0", viaPole.has(p.id) ? "bg-paper" : "cursor-pointer hover:bg-paper")}>
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-[#FF6B3D]"
+                  checked={viaPole.has(p.id) || invited.has(p.id)}
+                  disabled={viaPole.has(p.id)}
+                  onChange={() => toggle(p.id)}
+                />
                 <Avatar person={p} size={28} />
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{personName(p)}</span>
+                {viaPole.has(p.id) && <span className="text-[12px] text-muted">via le pôle</span>}
                 {people.find((x) => x.user_id === p.id)?.status === "occupe" && <span className="text-[12px] font-bold text-late">Occupé·e</span>}
                 {people.find((x) => x.user_id === p.id)?.status === "disponible" && <span className="text-[12px] font-bold text-done">Dispo</span>}
               </label>
@@ -1178,19 +1265,198 @@ function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () =
           )}
         </div>
 
-        <div className="flex flex-col gap-1.5 border-t border-rule pt-4">
-          <Switch checked={announce} onChange={setAnnounce} label="Diffuser dans le canal d'annonces" />
-          <p className="text-[13px] text-muted">
-            {announce
-              ? "Toute l'asso la voit dans les annonces et peut répondre Je viens ou Je ne viens pas. Les invités reçoivent en plus une invitation."
-              : "Seules les personnes cochées sont invitées."}
-          </p>
-        </div>
+        <fieldset className="flex flex-col gap-2 border-t border-rule pt-4">
+          <legend className="pb-2 text-[15px] font-bold">Qui peut la voir ?</legend>
+          {[
+            {
+              v: true,
+              label: "Toute l'asso",
+              text: poles.length
+                ? "Le pôle est invité. Les autres la voient dans le canal d'annonces, sans notification, et peuvent venir."
+                : "Annoncée dans le canal : tout le monde est prévenu et peut répondre Je viens.",
+            },
+            {
+              v: false,
+              label: "Seulement les invités",
+              text: editing?.announced ? "L'annonce sera retirée du canal." : "Elle n'apparaît pas dans le canal d'annonces.",
+            },
+          ].map((c) => (
+            <label
+              key={String(c.v)}
+              className={cn("flex cursor-pointer items-start gap-3 rounded-md border-2 p-3", announce === c.v ? "border-ink bg-white" : "border-rule hover:border-ink-line")}
+            >
+              <input type="radio" name="visibilite" className="mt-1 h-4 w-4 accent-[#14213D]" checked={announce === c.v} onChange={() => setAnnounce(c.v)} />
+              <span>
+                <span className="block text-[15px] font-bold">{c.label}</span>
+                <span className="block text-[13px] text-muted">{c.text}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         <ErrorText error={error} />
         <Button onClick={create} disabled={busy}>
-          {busy ? "Création…" : announce ? "Créer et annoncer la réunion" : `Créer et inviter ${plural(ids.length, "personne", "personnes")}`}
+          {busy
+            ? editing
+              ? "Enregistrement…"
+              : "Création…"
+            : editing
+            ? "Enregistrer les modifications"
+            : announce
+            ? "Créer et annoncer la réunion"
+            : `Créer et inviter ${plural(everyone.length, "personne", "personnes")}`}
         </Button>
       </div>
     </Sheet>
+  );
+}
+
+
+// =====================================================================
+// Détail d'une réunion : réponses, modifier, supprimer
+// =====================================================================
+
+const RESPONSE_LABEL: Record<string, { text: string; cls: string }> = {
+  oui: { text: "Vient", cls: "text-done" },
+  non: { text: "Ne vient pas", cls: "text-late" },
+  attente: { text: "Pas encore répondu", cls: "text-muted" },
+};
+
+function EventDetailSheet({ eventId, onClose, onChanged }: { eventId: string | null; onClose: () => void; onChanged: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [ev, setEv] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!eventId) return;
+    const { data, error } = await supabase.rpc("event_details", { p_event: eventId });
+    if (error) return setError(error.message);
+    setError(null);
+    setEv(data);
+  }, [eventId, supabase]);
+
+  useEffect(() => {
+    setEv(null);
+    setEditing(false);
+    load();
+  }, [load]);
+
+  async function answer(response: "oui" | "non") {
+    const { error } = await supabase.rpc("respond_event", { p_event: eventId, p_response: response });
+    if (error) return toast(error.message, "error");
+    toast(response === "oui" ? "Noté, tu viens" : "Noté, tu ne viens pas");
+    load();
+    onChanged();
+  }
+
+  async function remove() {
+    setBusy(true);
+    const { error } = await supabase.rpc("delete_event", { p_event: eventId });
+    setBusy(false);
+    setConfirmDelete(false);
+    if (error) return toast(error.message, "error");
+    toast("Réunion supprimée. Les invités sont prévenus.");
+    onChanged();
+    onClose();
+  }
+
+  const count = (r: string) => (ev?.attendees ?? []).filter((a: any) => a.response === r).length;
+
+  return (
+    <>
+      <Sheet open={!!eventId && !editing} onClose={onClose} title={ev?.title ?? "Réunion"}>
+        {error && <ErrorText error={error} />}
+        {!ev && !error && <p className="text-[15px] text-muted">Chargement…</p>}
+        {ev && (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <p className="text-[16px] font-bold">
+                {longDay(ev.starts_at)}, {hourLabel(ev.starts_at)} – {hourLabel(ev.ends_at)}
+              </p>
+              {ev.place && <p className="text-[15px]">{ev.place}</p>}
+              <p className="text-[14px] text-muted">
+                Organisée par {ev.creator_name}
+                {ev.announced ? " · visible par toute l'asso" : " · sur invitation"}
+              </p>
+              {(ev.pole_ids ?? []).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {ev.my_pole && <span className="rounded-full bg-ink px-2.5 py-0.5 text-[12px] font-bold text-white">Ton pôle</span>}
+                  {(ev.pole_ids as string[]).map((id) => {
+                    const p = o.poles.find((x: any) => x.id === id);
+                    return p ? (
+                      <span key={id} className="inline-flex items-center gap-1.5 rounded-full border border-rule px-2.5 py-0.5 text-[12px] font-semibold text-muted">
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: p.color }} />
+                        Pôle {p.name}
+                      </span>
+                    ) : null;
+                  })}
+                </div>
+              )}
+            </div>
+
+            {ev.my_response !== undefined && (ev.my_response !== null || ev.announced) && ev.created_by !== o.me?.id && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant={ev.my_response === "oui" ? "primary" : "secondary"} onClick={() => answer("oui")}>
+                  Je viens
+                </Button>
+                <Button variant={ev.my_response === "non" ? "primary" : "secondary"} onClick={() => answer("non")}>
+                  Je ne viens pas
+                </Button>
+              </div>
+            )}
+
+            {ev.attendees && (
+              <div className="flex flex-col gap-2 border-t border-rule pt-3">
+                <p className="text-[14px] font-semibold text-muted">
+                  {count("oui")} viennent · {count("non")} ne viennent pas · {count("attente")} sans réponse
+                </p>
+                <ul className="flex flex-col">
+                  {ev.attendees.map((a: any) => (
+                    <li key={a.user_id} className="flex min-h-11 items-center gap-3 border-b border-rule last:border-b-0">
+                      <Avatar person={o.profileById[a.user_id] ?? { full_name: a.full_name }} size={28} />
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{a.full_name}</span>
+                      <span className={cn("text-[13px] font-bold", RESPONSE_LABEL[a.response]?.cls)}>{RESPONSE_LABEL[a.response]?.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {ev.can_edit && (
+              <div className="flex flex-wrap items-center gap-3 border-t border-rule pt-4">
+                <Button variant="secondary" onClick={() => setEditing(true)}>
+                  Modifier la réunion
+                </Button>
+                <Button variant="link" className="text-late decoration-late" onClick={() => setConfirmDelete(true)}>
+                  Supprimer
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Sheet>
+      <EventSheet
+        open={!!eventId && editing && !!ev}
+        editing={ev}
+        onClose={() => setEditing(false)}
+        onCreated={() => {
+          load();
+          onChanged();
+        }}
+      />
+      <ConfirmSheet
+        open={confirmDelete}
+        title="Supprimer cette réunion ?"
+        message={ev ? `${ev.title}, ${shortDay(ev.starts_at)} à ${hourLabel(ev.starts_at)}. Les invités seront prévenus de l'annulation.` : ""}
+        confirmLabel="Supprimer la réunion"
+        busy={busy}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={remove}
+      />
+    </>
   );
 }

@@ -28,6 +28,8 @@ export type Post = {
   options: { id: string; label: string; votes: number }[] | null;
   my_vote: string | null;
   total_votes: number;
+  event_pole_ids?: string[] | null;
+  event_my_pole?: boolean | null;
 };
 
 /** Le fil du canal, mis à jour en direct quand une annonce est publiée ou supprimée. */
@@ -113,10 +115,19 @@ export function PostCard({ post, onChange, compact = false }: { post: Post; onCh
     onChange();
   }
 
+  // Réunion ciblée sur un ou plusieurs pôles.
+  const targetPoles = (post.event_pole_ids ?? []).map((id) => o.poles.find((p: any) => p.id === id)).filter(Boolean) as any[];
+  const poleNames = targetPoles.map((p) => p.name).join(", ");
+  const forMyPole = post.kind === "evenement" && targetPoles.length > 0 && !!post.event_my_pole;
+  const openToMe = post.kind === "evenement" && targetPoles.length > 0 && !post.event_my_pole;
+
   const strip = post.important ? "shadow-[inset_0_4px_0_#FF6B3D,0_8px_24px_rgba(20,33,61,.07)]" : "shadow-card";
 
   return (
-    <article className={cn("flex flex-col gap-3 rounded-md bg-white p-4 lg:p-5", strip, post.important && "pt-5")}>
+    <article
+      className={cn("flex flex-col gap-3 rounded-md bg-white p-4 lg:p-5", strip, post.important && "pt-5", forMyPole && "rounded-l-none border-l-[5px]")}
+      style={forMyPole ? { borderLeftColor: targetPoles[0].color } : undefined}
+    >
       <header className="flex items-center gap-2.5">
         <Avatar person={author ?? { full_name: post.author_name ?? "?" }} size={32} />
         <div className="min-w-0 flex-1">
@@ -189,6 +200,22 @@ export function PostCard({ post, onChange, compact = false }: { post: Post; onCh
             <span className="font-display text-[30px] leading-none">{new Date(post.event_starts_at).getDate()}</span>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
+            {targetPoles.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {forMyPole ? (
+                  <span className="rounded-full px-2.5 py-0.5 text-[12px] font-bold text-white" style={{ background: targetPoles[0].color }}>
+                    Ton pôle
+                  </span>
+                ) : null}
+                {targetPoles.map((p) => (
+                  <span key={p.id} className="inline-flex items-center gap-1.5 rounded-full border border-rule px-2.5 py-0.5 text-[12px] font-semibold text-muted">
+                    <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: p.color }} />
+                    Pôle {p.name}
+                  </span>
+                ))}
+                {openToMe && <span className="text-[12px] text-muted">Ouverte à tous</span>}
+              </div>
+            )}
             <h3 className="font-display text-[21px] leading-tight">{post.event_title ?? post.title}</h3>
             <p className="text-[14px] text-muted">
               {new Date(post.event_starts_at).toLocaleDateString("fr-FR", { weekday: "long" })}, {hourLabel(post.event_starts_at)}
@@ -196,12 +223,33 @@ export function PostCard({ post, onChange, compact = false }: { post: Post; onCh
               {post.event_place ? `, ${post.event_place}` : ""}
             </p>
             <p className="text-[14px] font-semibold">{post.going_count > 0 ? plural(post.going_count, "personne vient", "personnes viennent") : "Personne n'a encore répondu"}</p>
+            {forMyPole && !eventPast && <p className="text-[14px]">Ta présence est attendue.</p>}
+            {openToMe && !eventPast && (
+              <p className="text-[14px] text-muted">
+                Surtout pour {targetPoles.length > 1 ? "les pôles" : "le pôle"} {poleNames}. Tu peux venir si le sujet t'intéresse.
+              </p>
+            )}
           </div>
         </div>
       )}
       {post.kind === "evenement" &&
         (eventPast ? (
           <p className="text-[14px] text-muted">Événement terminé.</p>
+        ) : openToMe ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {post.my_response === "oui" ? (
+              <>
+                <span className="text-[15px] font-bold text-done">Tu viens ✓</span>
+                <Button variant="link" disabled={busy} onClick={() => answer("non")}>
+                  Je ne viens plus
+                </Button>
+              </>
+            ) : (
+              <Button variant="secondary" disabled={busy} onClick={() => answer("oui")}>
+                Je viens aussi
+              </Button>
+            )}
+          </div>
         ) : (
           <div className="flex flex-wrap gap-2">
             <Button variant={post.my_response === "oui" ? "primary" : "secondary"} disabled={busy} onClick={() => answer("oui")} aria-pressed={post.my_response === "oui"}>
