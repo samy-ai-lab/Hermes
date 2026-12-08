@@ -360,6 +360,12 @@ const ICON_PATHS: Record<string, string> = {
   down: "M6 9l6 6 6-6",
   plus: "M12 5v14 M5 12h14",
   check: "M5 12.5l4.5 4.5L19 7.5",
+  link: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1",
+  image: "M4 5h16v14H4z M4 16l5-5 4 4 2-2 5 5 M15.5 9.5a1.5 1.5 0 1 0 0-.01",
+  file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5",
+  clip: "M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7.5",
+  close: "M6 6l12 12 M18 6L6 18",
+  download: "M12 4v11 M7 10.5l5 5 5-5 M5 20h14",
 };
 
 export function Icon({ name, size = 22, className = "" }: { name: keyof typeof ICON_PATHS | string; size?: number; className?: string }) {

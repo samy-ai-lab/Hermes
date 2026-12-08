@@ -572,8 +572,8 @@ function PersonRow({ person, orgs, onAdd, onCreateOrg, onRename }: { person: any
     <div className="flex flex-col gap-2 border-t border-rule pt-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Avatar person={{ full_name: person.full_name || person.email }} size={34} />
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-bold">
+        <div className="min-w-[60%] flex-1">
+          <p className="break-words text-[15px] font-bold">
             {person.full_name || "Nom pas encore renseigné"}
                       </p>
           <p className="text-[13px] text-muted">

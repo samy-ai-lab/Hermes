@@ -71,3 +71,7 @@
 
 ## V3.1
 - Le nom affiché n'est plus modifiable par la personne après l'inscription. Seuls la présidence d'une de ses assos (Réglages > Membres > « Changer le nom ») et le super admin (Admin > Comptes) peuvent le changer, via `set_member_name`. Bloqué aussi au niveau de la table (trigger `guard_profile_name`). La personne est notifiée.
+
+## V3.2
+- Ressources d'une mission (`mission_resources` + espace privé `ressources`, 10 Mo par fichier, 15 ressources par mission) : liens (nom reconnu : Dossier Google Drive, Google Sheets, Canva…), images (réduites en WebP 1600 px dans le navigateur avant l'envoi) et documents (PDF, Excel, Word, diapos, texte). Ajout à la création de la mission ou ensuite sur sa page (coller, glisser-déposer, appareil photo). Visibles par ceux qui voient la mission ; une sous-mission montre aussi les ressources de sa mission principale. Ajout : qui gère la mission ou y est assigné ; suppression : qui gère, ou l'auteur. Les fichiers sont effacés quand la mission est supprimée.
+- Bouton « + Réunion » en haut de l'agenda pour le bureau et les respos : nom, jour, heure, durée, lieu, invités (groupes rapides par pôle, bureau, toute l'asso, ou cases à cocher, avec disponibilités), et option « Diffuser dans le canal d'annonces ». `create_event` est ouvert aux respos (`is_org_respo`).

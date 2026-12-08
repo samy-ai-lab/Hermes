@@ -72,3 +72,6 @@ end;
 $$;
 revoke execute on function public.set_member_name(uuid, text, text) from public, anon;
 grant execute on function public.set_member_name(uuid, text, text) to authenticated, service_role;
+
+-- Supabase relit tout de suite la liste des fonctions (sinon « Could not find the function … in the schema cache »).
+notify pgrst, 'reload schema';

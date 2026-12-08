@@ -22,6 +22,8 @@ export default function AgendaPage() {
   const o = useOrg();
   const canTeam = o.isStaff || o.isRespo;
   const [view, setView] = useState<"moi" | "equipe">("moi");
+  const [newEvent, setNewEvent] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [monday, setMonday] = useState(() => startOfWeek(new Date()));
   // Plage d'heures affichée, gardée sur cet appareil.
   const [rangeId, setRangeId] = useState<string>("soiree");
@@ -55,7 +57,17 @@ export default function AgendaPage() {
 
   return (
     <>
-      <PageHeader title={view === "moi" ? "Ma semaine" : "Agenda de l'équipe"} subtitle={weekLabel(monday)} />
+      <PageHeader
+        title={view === "moi" ? "Ma semaine" : "Agenda de l'équipe"}
+        subtitle={weekLabel(monday)}
+        action={
+          canTeam ? (
+            <Button onClick={() => setNewEvent(true)}>
+              <span aria-hidden="true" className="text-[20px] leading-none">+</span> Réunion
+            </Button>
+          ) : undefined
+        }
+      />
       <PageBody>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {canTeam ? (
@@ -91,8 +103,9 @@ export default function AgendaPage() {
           </div>
         </div>
         <RangeCtx.Provider value={{ start: range.start, end: range.end }}>
-          {view === "moi" ? <MyWeek monday={monday} /> : <TeamAgenda monday={monday} />}
+          {view === "moi" ? <MyWeek key={`moi-${refresh}`} monday={monday} /> : <TeamAgenda key={`eq-${refresh}`} monday={monday} />}
         </RangeCtx.Provider>
+        {canTeam && <EventSheet open={newEvent} onClose={() => setNewEvent(false)} onCreated={() => setRefresh((n) => n + 1)} />}
       </PageBody>
     </>
   );
@@ -929,7 +942,7 @@ function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; u
         {group("Disponibles", byStatus("disponible"), "text-done")}
         {group("Occupés", byStatus("occupe"), "text-late")}
         {group("Agenda non renseigné", byStatus("inconnu"), "text-muted")}
-        {o.isStaff ? (
+        {o.isStaff || o.isRespo ? (
           <div className="flex flex-col gap-3 border-t border-rule pt-4">
             <Field label="Nom de l'événement">
               <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Réunion de pôle" />
@@ -949,9 +962,234 @@ function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; u
         ) : (
           <>
             <ErrorText error={error} />
-            <p className="text-[13px] text-muted">Seul le bureau peut créer un événement. Partage ce créneau avec lui.</p>
+            <p className="text-[13px] text-muted">Seuls le bureau et les respos peuvent créer une réunion. Partage ce créneau avec eux.</p>
           </>
         )}
+      </div>
+    </Sheet>
+  );
+}
+
+
+// =====================================================================
+// Nouvelle réunion (bouton « + Réunion », bureau et respos)
+// =====================================================================
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const dateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Prochain créneau raisonnable : l'heure pleine suivante, ou demain 18h le soir. */
+function nextSlot() {
+  const d = new Date();
+  d.setMinutes(0, 0, 0);
+  d.setHours(d.getHours() + 1);
+  if (d.getHours() >= 22 || d.getHours() < 7) {
+    if (d.getHours() >= 22) d.setDate(d.getDate() + 1);
+    d.setHours(18);
+  }
+  return d;
+}
+
+function EventSheet({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  const o = useOrg();
+  const toast = useToast();
+  const supabase = useMemo(() => createClient(), []);
+  const [title, setTitle] = useState("");
+  const [day, setDay] = useState("");
+  const [time, setTime] = useState("18:00");
+  const [minutes, setMinutes] = useState(60);
+  const [place, setPlace] = useState("");
+  const [invited, setInvited] = useState<Set<string>>(new Set());
+  const [announce, setAnnounce] = useState(false);
+  const [people, setPeople] = useState<{ user_id: string; full_name: string; status: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const meId = o.me?.id;
+
+  // Groupes rapides : les pôles du respo (tous pour le bureau), le bureau, toute l'asso.
+  const groups = useMemo(() => {
+    const poles = o.isStaff ? o.poles : o.poles.filter((p: any) => o.respoPoles.includes(p.id));
+    const list = poles.map((p: any) => ({
+      id: `pole:${p.id}`,
+      label: `Pôle ${p.name}`,
+      color: p.color,
+      ids: o.poleMembers.filter((pm: any) => pm.pole_id === p.id).map((pm: any) => pm.user_id).filter((id: string) => id !== meId),
+    }));
+    if (o.isStaff) {
+      list.push({ id: "bureau", label: "Bureau", color: "#14213D", ids: o.members.filter((m: any) => ["president", "bureau"].includes(m.role)).map((m: any) => m.user_id).filter((id: string) => id !== meId) });
+      list.push({ id: "tous", label: "Toute l'asso", color: "#FF6B3D", ids: o.members.map((m: any) => m.user_id).filter((id: string) => id !== meId) });
+    }
+    return list.filter((g) => g.ids.length > 0);
+  }, [o.isStaff, o.poles, o.respoPoles, o.poleMembers, o.members, meId]);
+
+  // Personnes qu'on peut inviter : tout le monde pour le bureau, ses pôles d'abord pour un respo.
+  const candidates = useMemo(() => {
+    const mine = new Set(groups.flatMap((g) => g.ids));
+    return o.members
+      .map((m: any) => m.profiles)
+      .filter((p: any) => p && p.id !== meId)
+      .sort((a: any, b: any) => Number(mine.has(b.id)) - Number(mine.has(a.id)) || personName(a).localeCompare(personName(b), "fr"));
+  }, [o.members, groups, meId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const s = nextSlot();
+    setTitle("");
+    setDay(dateInput(s));
+    setTime(`${pad(s.getHours())}:00`);
+    setMinutes(60);
+    setPlace("");
+    // Un respo invite son pôle par défaut ; le bureau choisit.
+    setInvited(new Set(!o.isStaff && groups[0] ? groups[0].ids : []));
+    setAnnounce(false);
+    setError(null);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const start = day && time ? new Date(`${day}T${time}`) : null;
+  const end = start ? new Date(start.getTime() + minutes * 60000) : null;
+  const ids = useMemo(() => Array.from(invited), [invited]);
+
+  // Disponibilités des invités (affichées seulement si on a le droit de les voir).
+  useEffect(() => {
+    if (!open || !start || ids.length === 0) return setPeople([]);
+    let alive = true;
+    (async () => {
+      const { data, error } = await supabase.rpc("slot_people", { p_org: o.org.id, p_users: ids, p_start: start.toISOString(), p_end: end!.toISOString() });
+      if (alive) setPeople(error ? [] : data ?? []);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [open, day, time, minutes, ids, supabase, o.org.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = (id: string) =>
+    setInvited((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  const groupOn = (g: { ids: string[] }) => g.ids.every((id) => invited.has(id));
+  const toggleGroup = (g: { ids: string[] }) =>
+    setInvited((s) => {
+      const n = new Set(s);
+      if (g.ids.every((id) => n.has(id))) g.ids.forEach((id) => n.delete(id));
+      else g.ids.forEach((id) => n.add(id));
+      return n;
+    });
+
+  const dur = minutes % 60 ? `${Math.floor(minutes / 60)}h30` : `${minutes / 60}h`;
+  const busyPeople = people.filter((p) => p.status === "occupe");
+
+  async function create() {
+    if (!title.trim()) return setError("Donne un nom à la réunion.");
+    if (!start || isNaN(start.getTime())) return setError("Choisis une date et une heure.");
+    if (ids.length === 0 && !announce) return setError("Invite au moins une personne, ou annonce la réunion dans le canal.");
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.rpc("create_event", {
+      p_org: o.org.id,
+      p_title: title.trim(),
+      p_start: start.toISOString(),
+      p_end: end!.toISOString(),
+      p_users: ids,
+      p_place: place.trim() || null,
+      p_announce: announce,
+    });
+    setBusy(false);
+    if (error) return setError(error.message);
+    toast(announce ? "Réunion créée et annoncée dans le canal" : `Réunion créée. ${plural(ids.length, "personne invitée", "personnes invitées")}.`);
+    onCreated();
+    onClose();
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Nouvelle réunion">
+      <div className="flex flex-col gap-4">
+        <Field label="Nom">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Réunion de pôle" maxLength={120} autoFocus />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Jour">
+            <input type="date" className={inputClass} value={day} min={dateInput(new Date())} onChange={(e) => setDay(e.target.value)} />
+          </Field>
+          <Field label="Heure">
+            <input type="time" step={900} className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
+          </Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[14px] font-semibold text-muted">Durée</span>
+          <Button variant="secondary" aria-label="Raccourcir" disabled={minutes <= 30} onClick={() => setMinutes((m) => m - 30)}>
+            −
+          </Button>
+          <span className="min-w-[48px] text-center text-[16px] font-bold">{dur}</span>
+          <Button variant="secondary" aria-label="Allonger" disabled={minutes >= 480} onClick={() => setMinutes((m) => m + 30)}>
+            +
+          </Button>
+          {start && end && !isNaN(start.getTime()) && (
+            <span className="text-[14px] text-muted">
+              {longDay(start.toISOString())}, {hourLabel(start.toISOString())} – {hourLabel(end.toISOString())}
+            </span>
+          )}
+        </div>
+        <Field label="Lieu (facultatif)">
+          <input className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Salle N16, ou lien Teams / Meet" />
+        </Field>
+
+        <div className="flex flex-col gap-2.5 border-t border-rule pt-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[15px] font-bold">Qui inviter ?</span>
+            <span className="text-[13px] text-muted">{plural(ids.length, "personne", "personnes")}</span>
+          </div>
+          {groups.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {groups.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-pressed={groupOn(g)}
+                  onClick={() => toggleGroup(g)}
+                  className={cn(
+                    "inline-flex min-h-10 items-center gap-2 rounded-full border-2 px-3.5 text-[14px] font-bold transition-colors",
+                    groupOn(g) ? "border-ink bg-ink text-white" : "border-rule bg-white text-ink hover:border-ink"
+                  )}
+                >
+                  <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />
+                  {g.label}
+                  <span className={groupOn(g) ? "text-ink-muted" : "text-muted"}>{g.ids.length}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="max-h-56 overflow-y-auto rounded-md border border-rule bg-white">
+            {candidates.map((p: any) => (
+              <label key={p.id} className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-rule px-3 last:border-b-0 hover:bg-paper">
+                <input type="checkbox" className="h-5 w-5 accent-[#FF6B3D]" checked={invited.has(p.id)} onChange={() => toggle(p.id)} />
+                <Avatar person={p} size={28} />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{personName(p)}</span>
+                {people.find((x) => x.user_id === p.id)?.status === "occupe" && <span className="text-[12px] font-bold text-late">Occupé·e</span>}
+                {people.find((x) => x.user_id === p.id)?.status === "disponible" && <span className="text-[12px] font-bold text-done">Dispo</span>}
+              </label>
+            ))}
+          </div>
+          {busyPeople.length > 0 && (
+            <p className="text-[13px] text-late">
+              {plural(busyPeople.length, "personne est occupée", "personnes sont occupées")} sur ce créneau : {busyPeople.map((p) => p.full_name).join(", ")}.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5 border-t border-rule pt-4">
+          <Switch checked={announce} onChange={setAnnounce} label="Diffuser dans le canal d'annonces" />
+          <p className="text-[13px] text-muted">
+            {announce
+              ? "Toute l'asso la voit dans les annonces et peut répondre Je viens ou Je ne viens pas. Les invités reçoivent en plus une invitation."
+              : "Seules les personnes cochées sont invitées."}
+          </p>
+        </div>
+        <ErrorText error={error} />
+        <Button onClick={create} disabled={busy}>
+          {busy ? "Création…" : announce ? "Créer et annoncer la réunion" : `Créer et inviter ${plural(ids.length, "personne", "personnes")}`}
+        </Button>
       </div>
     </Sheet>
   );

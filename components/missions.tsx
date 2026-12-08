@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { ResourcePicker } from "@/components/resources";
+import { type Draft, saveDraft } from "@/lib/resources";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
-import { Avatar, Button, Card, Chip, ErrorText, Field, LinkButton, Sheet, StatusChip, cn, inputClass } from "@/components/ui";
+import { Avatar, Button, Card, Chip, ErrorText, Field, Icon, LinkButton, Sheet, StatusChip, cn, inputClass } from "@/components/ui";
 import { daysLeft, dueText, isLate, longDay, personName, plural, shortDay, toLocalInput } from "@/lib/format";
 
 // ---------- Actions ----------
@@ -251,6 +253,8 @@ export function NewMissionSheet({
   const [due, setDue] = useState("");
   const [priority, setPriority] = useState("normale");
   const [target, setTarget] = useState("");
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [showResources, setShowResources] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isSub = !!parent;
@@ -264,6 +268,8 @@ export function NewMissionSheet({
     setDue(parent?.due_at ? toLocalInput(parent.due_at) : "");
     setPriority("normale");
     setTarget(preset?.pole ? `pole:${preset.pole}` : preset?.user ? `user:${preset.user}` : "");
+    setDrafts([]);
+    setShowResources(false);
     setError(null);
   }, [open, parent?.id, parent?.due_at, preset?.pole, preset?.user]);
 
@@ -295,6 +301,13 @@ export function NewMissionSheet({
       setBusy(false);
       return setError(error?.message ?? "La mission n'a pas pu être créée.");
     }
+    // Ressources : envoyées avant de confier la mission, pour qu'elles soient là dès la notification.
+    const resourceErrors: string[] = [];
+    for (const d of drafts) {
+      const err = await saveDraft(supabase, data.id, d);
+      if (err) resourceErrors.push(err);
+    }
+    if (resourceErrors.length) toast(`Mission créée, mais certaines ressources n'ont pas été ajoutées : ${resourceErrors.join(" · ")}`, "error");
     let label = "";
     if (target) {
       const [kind, id] = target.split(":");
@@ -327,6 +340,21 @@ export function NewMissionSheet({
         <Field label="Où déposer le résultat (lien du dossier)">
           <input className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={parent?.deliverable_url || "https://drive.google.com/…"} />
         </Field>
+        {showResources || drafts.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[14px] font-semibold">Ressources : liens Drive, images, documents utiles</span>
+            <ResourcePicker drafts={drafts} onChange={setDrafts} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowResources(true)}
+            className="flex min-h-12 items-center gap-2 rounded-md border-2 border-dashed border-rule px-4 text-left text-[15px] font-bold text-ink hover:border-brand hover:bg-brand-soft"
+          >
+            <Icon name="clip" size={20} /> Ajouter des ressources
+            <span className="font-normal text-muted">liens Drive, images, PDF, Excel…</span>
+          </button>
+        )}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <Field label="Échéance">
             <input type="datetime-local" className={inputClass} value={due} onChange={(e) => setDue(e.target.value)} />

@@ -347,3 +347,5 @@ begin
   end loop;
 end $$;
 alter default privileges in schema public revoke execute on functions from public, anon;
+
+notify pgrst, 'reload schema';

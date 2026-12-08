@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { MissionResources } from "@/components/resources";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
@@ -144,7 +145,14 @@ export default function MissionDetail() {
 
   async function remove() {
     setBusy(true);
+    // Fichiers des ressources de la mission et de ses sous-missions, à effacer après la suppression.
+    const { data: files } = await supabase
+      .from("mission_resources")
+      .select("file_path")
+      .in("mission_id", [mission.id, ...children.map((c) => c.id)])
+      .not("file_path", "is", null);
     const { error } = await supabase.from("missions").delete().eq("id", mission.id);
+    if (!error && files?.length) await supabase.storage.from("ressources").remove(files.map((f: any) => f.file_path));
     setBusy(false);
     setConfirm(null);
     if (error) return setError(error.message);
@@ -263,6 +271,8 @@ export default function MissionDetail() {
                 {mission.priority !== "normale" && <span className="ml-auto text-[13px] text-muted">Priorité {PRIORITY_LABEL[mission.priority]?.toLowerCase()}</span>}
               </div>
             </Card>
+
+            <MissionResources key={mission.id} mission={mission} parent={parent} />
 
             {isPoleRoot && <DispatchTrack mission={mission} children={children} />}
 
