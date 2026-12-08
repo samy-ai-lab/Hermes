@@ -31,7 +31,11 @@ function useTeam() {
     // À confier : missions sans personne assignée que je peux confier.
     const tray = o.missions
       .filter((m) => isOpen(m.status) && o.assigneesOf(m.id).length === 0)
-      .filter((m) => (!m.parent_id ? o.isStaff && m.target_type === "person" : o.respoPoles.includes(m.pole_id) || o.isStaff))
+      .filter((m) =>
+        !m.parent_id
+          ? m.target_type === "person" && !m.is_personal && (o.isStaff || (m.pole_id && o.respoPoles.includes(m.pole_id)))
+          : o.respoPoles.includes(m.pole_id) || o.isStaff
+      )
       .sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"));
     // Personnes sans mission depuis un mois.
     const monthAgo = Date.now() - 30 * 86400000;
@@ -62,7 +66,9 @@ function useTeam() {
         roots: o.missions.filter((m) => m.pole_id === poleId && !m.parent_id && m.target_type === "pole" && isOpen(m.status)),
       };
     };
-    return { bureau, withoutPole, poles, scopePoles, respoOnly, tray, idle, workOf, doneOf, poleStats };
+    const scopePeople = new Set(o.poleMembers.filter((pm) => scopePoles.some((p) => p.id === pm.pole_id)).map((pm) => pm.user_id));
+    const idleShown = respoOnly ? idle.filter((p: any) => scopePeople.has(p.id)) : idle;
+    return { bureau, withoutPole, poles, scopePoles, respoOnly, tray, idle: idleShown, workOf, doneOf, poleStats };
   }, [o]);
 }
 
@@ -89,7 +95,7 @@ export default function EquipePage() {
           o.isStaff
             ? "Glisse une mission sur un pôle ou sur une personne pour la confier. « Tout voir » montre qui fait quoi dans chaque pôle."
             : o.isRespo
-            ? "Glisse une sous-mission sur une personne de ton pôle pour la confier ou la réattribuer."
+            ? "Crée une mission pour ton pôle, puis glisse-la sur quelqu'un pour la confier ou la réattribuer."
             : `${plural(o.members.length, "personne", "personnes")}`
         }
         action={
@@ -349,7 +355,8 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
     if (kind === "pole") return o.isStaff && !m.parent_id;
     if (kind === "user") {
       if (id === data.from) return false;
-      if (!m.parent_id) return o.isStaff;
+      if (!m.parent_id && o.isStaff) return true;
+      if (!m.parent_id && !(m.pole_id && o.respoPoles.includes(m.pole_id) && m.target_type === "person")) return false;
       return o.poleMembers.some((pm) => pm.pole_id === m.pole_id && pm.user_id === id);
     }
     return false;
@@ -385,12 +392,16 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
         {(o.isStaff || o.isRespo) && (
           <aside aria-label="Missions à confier" className="sticky top-6 flex w-[264px] shrink-0 flex-col gap-3 rounded-md bg-ink p-4 text-white">
             <h2 className="font-display text-[24px]">À confier</h2>
-            {o.isStaff && (
+            {(o.isStaff || o.isRespo) && (
               <Button variant="onInk" onClick={onCreate}>
                 Nouvelle mission
               </Button>
             )}
-            {t.tray.length === 0 && <p className="text-[14px] text-ink-muted">Tout est confié. Les nouvelles missions apparaîtront ici.</p>}
+            {t.tray.length === 0 && (
+              <p className="text-[14px] text-ink-muted">
+                {t.respoOnly ? "Tout est confié. Crée une mission pour ton pôle, ou découpe une mission du pôle." : "Tout est confié. Les nouvelles missions apparaîtront ici."}
+              </p>
+            )}
             <AnimatePresence initial={false}>
               {t.tray.map((m) => (
                 <motion.div key={m.id} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.18 }}>
@@ -400,7 +411,9 @@ function OrgChart({ onCreate }: { onCreate: () => void }) {
             </AnimatePresence>
             <p className="pt-1 text-[13px] leading-relaxed text-ink-muted">
               {t.respoOnly
-                ? "Les sous-missions sans personne apparaissent ici. Glisse-les sur quelqu'un de ton pôle."
+                ? t.tray.length > 0
+                  ? "Glisse une mission sur quelqu'un de ton pôle pour la lui confier."
+                  : ""
                 : "Déposée sur un pôle, la mission arrive chez ses respos. Déposée sur une personne, elle lui arrive directement."}
             </p>
             {t.respoOnly &&
@@ -718,7 +731,7 @@ function PoleSection({
         <span className="text-[14px] text-muted">{plural(pole.people.length, "personne", "personnes")}</span>
         {st && (
           <span className="ml-auto flex flex-wrap gap-2 text-[13px] font-bold">
-            <span className="rounded-full bg-run-soft px-2.5 py-1 text-run">{st.open} en cours</span>
+            {st.open > 0 && <span className="rounded-full bg-run-soft px-2.5 py-1 text-run">{st.open} en cours</span>}
             {st.review > 0 && <span className="rounded-full bg-wait-soft px-2.5 py-1 text-wait">{st.review} à valider</span>}
             {st.late > 0 && <span className="rounded-full bg-late-soft px-2.5 py-1 text-late">{st.late} en retard</span>}
             {ok && <span className="rounded-full bg-accent-soft px-2.5 py-1 text-ink">Déposer ici pour confier au pôle</span>}

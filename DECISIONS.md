@@ -82,3 +82,7 @@
 
 ## V3.4
 - Réunion ciblée sur un ou plusieurs pôles (`events.pole_ids`) : choisis dans « Pour quel pôle ? » (un respo ne cible que ses pôles, le bureau tous). Les membres des pôles ciblés sont invités d'office et notifiés (« Réunion de ton pôle »). Avec « Qui peut la voir ? : Toute l'asso », la réunion est aussi dans le canal, sans notification pour les autres : leur carte affiche la pastille du pôle, « Ouverte à tous » et « Je viens aussi ». Pour les membres du pôle : liseré de la couleur du pôle, « Ton pôle », « Ta présence est attendue ». Choix par défaut : un respo cible son pôle, visible par toute l'asso ; le bureau part sans pôle, sur invitation.
+
+## V3.5
+- Un respo crée des missions pour son pôle (bouton « Nouvelle mission » dans l'organigramme et la page Missions), sans attendre une mission du bureau. La mission est rattachée au pôle et ne peut être confiée qu'à ses membres (garde-fou patché : `respo_root_ok`). Elle apparaît dans « À confier » et se glisse sur un membre.
+- Vue respo de l'organigramme : la liste « sans mission depuis un mois » ne montre que les membres de ses pôles ; textes du tiroir sans répétition ; compteur « 0 en cours » masqué.

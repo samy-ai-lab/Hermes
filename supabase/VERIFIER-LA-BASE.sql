@@ -3,7 +3,7 @@
 -- Il ne modifie rien dans tes données : il regarde ce qui existe et te dit quoi lancer.
 -- Les lignes « A FAIRE » indiquent, dans l'ordre, le fichier de supabase/migrations/ à exécuter
 -- (ou la commande à coller). Fais-les de haut en bas, puis relance ce fichier : tout doit être OK.
--- Attention : ne relance pas une migration déjà marquée OK (sauf les 0009 à 0016, qui peuvent être relancées).
+-- Attention : ne relance pas une migration déjà marquée OK (sauf les 0009 à 0017, qui peuvent être relancées).
 
 -- Lit une valeur sans planter si la table n'existe pas encore.
 create or replace function pg_temp.hermes_q(q text)
@@ -41,27 +41,30 @@ begin
       (13, '0013 Nom modifiable par la présidence et le super admin', 'func', 'public.set_member_name(uuid,text,text)', 'Exécute 0013_nom_par_presidence.sql'),
       (14, '0014 Ressources des missions et réunions des respos', 'func', 'public.is_org_respo(uuid)', 'Exécute 0014_ressources_reunions.sql'),
       (15, '0015 Réunions modifiables', 'func', 'public.can_edit_event(uuid)', 'Exécute 0015_reunions_modifiables.sql'),
-      (16, '0016 Réunions ciblées sur un pôle', 'func', 'public.check_event_poles(uuid,uuid[])', 'Exécute 0016_reunions_pole.sql')
+      (16, '0016 Réunions ciblées sur un pôle', 'func', 'public.check_event_poles(uuid,uuid[])', 'Exécute 0016_reunions_pole.sql'),
+      (17, '0017 Les respos créent des missions pour leur pôle', 'funcdef', 'respo_root_ok', 'Exécute 0017_respo_missions.sql')
     ) as t(n, etape, kind, obj, todo)
   loop
-    ok := case when r.kind = 'table' then to_regclass(r.obj) is not null else to_regprocedure(r.obj) is not null end;
+    ok := case when r.kind = 'table' then to_regclass(r.obj) is not null
+                when r.kind = 'funcdef' then to_regproc('public.guard_mission_write') is not null and position(r.obj in pg_get_functiondef('public.guard_mission_write'::regproc)) > 0
+                else to_regprocedure(r.obj) is not null end;
     "N°" := r.n; "Étape" := r.etape; "État" := case when ok then 'OK' else 'A FAIRE' end; "Que faire" := case when ok then '' else r.todo end;
     return next;
   end loop;
 
   -- Réglages
   ok := pg_temp.hermes_q($q$select count(*) > 0 from public.app_config where key = 'push_url' and value like 'https://%'$q$);
-  "N°" := 17; "Étape" := 'Réglage : adresse des notifications push'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "N°" := 18; "Étape" := 'Réglage : adresse des notifications push'; "État" := case when ok then 'OK' else 'A FAIRE' end;
   "Que faire" := case when ok then '' else 'Ajoute push_url dans app_config (voir le README, section Configuration des push)' end;
   return next;
 
   ok := pg_temp.hermes_q($q$select count(*) > 0 from public.app_config where key = 'push_secret' and length(value) >= 16$q$);
-  "N°" := 18; "Étape" := 'Réglage : secret des notifications push'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "N°" := 19; "Étape" := 'Réglage : secret des notifications push'; "État" := case when ok then 'OK' else 'A FAIRE' end;
   "Que faire" := case when ok then '' else 'Ajoute push_secret dans app_config (même valeur que PUSH_WEBHOOK_SECRET sur Vercel)' end;
   return next;
 
   ok := pg_temp.hermes_q($q$select count(*) > 0 from public.app_config where key = 'calendar_sync_url' and value like 'https://%'$q$);
-  "N°" := 19; "Étape" := 'Réglage : relecture des calendriers toutes les 2 h'; "État" := case when ok then 'OK' else 'A FAIRE' end;
+  "N°" := 20; "Étape" := 'Réglage : relecture des calendriers toutes les 2 h'; "État" := case when ok then 'OK' else 'A FAIRE' end;
   "Que faire" := case when ok then '' else 'Exécute : insert into app_config (key, value) values (''calendar_sync_url'', ''https://hermes-q4eh.vercel.app/api/calendar/sync'') on conflict (key) do update set value = excluded.value;' end;
   return next;
 

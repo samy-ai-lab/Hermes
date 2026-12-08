@@ -64,10 +64,14 @@ export default function MissionsPage() {
         subtitle={view === "miennes" ? subtitle : view === "valider" ? `${plural(toReview.length, "rendu attend", "rendus attendent")} ta validation.` : o.org.name}
         action={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant={o.isStaff ? "ghostOnInk" : "onInk"} className={o.isStaff ? "lg:border-ink lg:text-ink lg:hover:bg-white" : ""} onClick={() => setCreatingPerso(true)}>
+            <Button
+              variant={o.isStaff || o.isRespo ? "ghostOnInk" : "onInk"}
+              className={o.isStaff || o.isRespo ? "lg:border-ink lg:text-ink lg:hover:bg-white" : ""}
+              onClick={() => setCreatingPerso(true)}
+            >
               Mission perso
             </Button>
-            {o.isStaff && (
+            {(o.isStaff || o.isRespo) && (
               <Button variant="onInk" onClick={() => setCreating(true)}>
                 Nouvelle mission
               </Button>

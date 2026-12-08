@@ -255,6 +255,9 @@ export function NewMissionSheet({
   const [target, setTarget] = useState("");
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [showResources, setShowResources] = useState(false);
+  // Un respo (hors bureau) crée une mission rattachée à l'un de ses pôles.
+  const respoMode = !parent && !o.isStaff && o.respoPoles.length > 0;
+  const [pole, setPole] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isSub = !!parent;
@@ -270,11 +273,14 @@ export function NewMissionSheet({
     setTarget(preset?.pole ? `pole:${preset.pole}` : preset?.user ? `user:${preset.user}` : "");
     setDrafts([]);
     setShowResources(false);
+    setPole(o.respoPoles[0] ?? "");
     setError(null);
   }, [open, parent?.id, parent?.due_at, preset?.pole, preset?.user]);
 
   const people = isSub
     ? o.poleMembers.filter((pm) => pm.pole_id === parent.pole_id).map((pm) => pm.profiles).filter(Boolean)
+    : respoMode
+    ? o.poleMembers.filter((pm) => pm.pole_id === pole).map((pm) => pm.profiles).filter(Boolean)
     : o.members.map((m) => m.profiles).filter(Boolean);
 
   async function submit(e: React.FormEvent) {
@@ -294,6 +300,7 @@ export function NewMissionSheet({
         due_at: due ? new Date(due).toISOString() : null,
         priority,
         target_type: "person",
+        ...(respoMode ? { pole_id: pole } : {}),
       })
       .select()
       .single();
@@ -349,10 +356,13 @@ export function NewMissionSheet({
           <button
             type="button"
             onClick={() => setShowResources(true)}
-            className="flex min-h-12 items-center gap-2 rounded-md border-2 border-dashed border-rule px-4 text-left text-[15px] font-bold text-ink hover:border-brand hover:bg-brand-soft"
+            className="flex min-h-12 items-center gap-3 rounded-md border-2 border-dashed border-rule px-4 py-2 text-left hover:border-brand hover:bg-brand-soft"
           >
-            <Icon name="clip" size={20} /> Ajouter des ressources
-            <span className="font-normal text-muted">liens Drive, images, PDF, Excel…</span>
+            <Icon name="clip" size={20} />
+            <span className="flex flex-col">
+              <span className="text-[15px] font-bold text-ink">Ajouter des ressources</span>
+              <span className="text-[13px] text-muted">Liens Drive, images, PDF, Excel…</span>
+            </span>
           </button>
         )}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -367,7 +377,27 @@ export function NewMissionSheet({
             </select>
           </Field>
         </div>
-        <Field label="Confier à">
+        {respoMode && o.respoPoles.length > 1 && (
+          <Field label="Pour quel pôle">
+            <select
+              className={inputClass}
+              value={pole}
+              onChange={(e) => {
+                setPole(e.target.value);
+                setTarget("");
+              }}
+            >
+              {o.poles
+                .filter((p: any) => o.respoPoles.includes(p.id))
+                .map((p: any) => (
+                  <option key={p.id} value={p.id}>
+                    Pôle {p.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        )}
+        <Field label={respoMode ? `Confier à quelqu'un du pôle ${o.poles.find((p: any) => p.id === pole)?.name ?? ""}` : "Confier à"}>
           <select className={inputClass} value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="">Plus tard</option>
             {!isSub && o.isStaff && o.poles.length > 0 && (
