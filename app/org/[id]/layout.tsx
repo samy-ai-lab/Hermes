@@ -17,7 +17,7 @@ export default function OrgLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
-type NavItem = { href: string; label: string; icon: string; match: (p: string) => boolean };
+type NavItem = { href: string; label: string; icon: string; match: (p: string) => boolean; badge?: number };
 
 function Shell({ children }: { children: React.ReactNode }) {
   const o = useOrg();
@@ -44,7 +44,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   // Ordinateur : barre latérale complète.
   const side: NavItem[] = [
     ...(canTeam ? [{ href: `${base}/equipe`, label: "Organigramme", icon: "organigramme", match: is("equipe") }] : []),
-    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch },
+    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch, badge: o.missions.reduce((n, m) => n + (o.unreadOf(m.id)?.unread ?? 0), 0) },
     { href: `${base}/annonces`, label: "Annonces", icon: "annonces", match: is("annonces") },
     { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
     ...(!canTeam ? [{ href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") }] : []),
@@ -52,8 +52,10 @@ function Shell({ children }: { children: React.ReactNode }) {
     ...(o.isPresident ? [{ href: `${base}/reglages`, label: "Réglages", icon: "reglages", match: is("reglages") }] : []),
   ];
   // Téléphone : cinq onglets au plus.
+  // Messages non lus dans les tâches collaboratives.
+  const unreadChats = o.missions.reduce((n, m) => n + (o.unreadOf(m.id)?.unread ?? 0), 0);
   const tabs: NavItem[] = [
-    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch },
+    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch, badge: unreadChats },
     { href: `${base}/annonces`, label: "Annonces", icon: "annonces", match: is("annonces") },
     { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
     { href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") },
@@ -92,6 +94,11 @@ function Shell({ children }: { children: React.ReactNode }) {
               >
                 <Icon name={t.icon} size={20} />
                 {t.label}
+                {!!t.badge && (
+                  <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-ink" aria-label={`${t.badge} message${t.badge > 1 ? "s" : ""} non lu${t.badge > 1 ? "s" : ""}`}>
+                    {t.badge > 9 ? "9+" : t.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -142,8 +149,16 @@ function Shell({ children }: { children: React.ReactNode }) {
                 aria-current={on ? "page" : undefined}
                 className={cn("flex min-h-16 flex-col items-center justify-center gap-1 text-[12px]", on ? "font-bold text-ink" : "font-medium text-muted")}
               >
-                <span className={cn("flex h-8 w-14 items-center justify-center rounded-full transition-colors", on ? "bg-brand-soft text-brand-ink" : "")}>
+                <span className={cn("relative flex h-8 w-14 items-center justify-center rounded-full transition-colors", on ? "bg-brand-soft text-brand-ink" : "")}>
                   <Icon name={t.icon} />
+                  {!!t.badge && (
+                    <span
+                      className="absolute -top-1 right-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[11px] font-bold leading-none text-ink ring-2 ring-white"
+                      aria-label={`${t.badge} message${t.badge > 1 ? "s" : ""} non lu${t.badge > 1 ? "s" : ""}`}
+                    >
+                      {t.badge > 9 ? "9+" : t.badge}
+                    </span>
+                  )}
                 </span>
                 {t.label}
               </Link>

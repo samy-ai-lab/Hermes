@@ -10,7 +10,7 @@ import { NameSheet } from "@/components/name-sheet";
 import { PALETTE, ROLE_LABEL, colorName, personName, plural } from "@/lib/format";
 import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Loading, Segmented, Sheet, Switch, cn, inputClass } from "@/components/ui";
 
-type Tab = "assos" | "comptes" | "vacances";
+type Tab = "assos" | "comptes";
 const ROLE_ORDER: Record<string, number> = { president: 0, bureau: 1, membre: 2 };
 
 export default function Admin() {
@@ -123,7 +123,6 @@ export default function Admin() {
           options={[
             { value: "assos", label: "Assos" },
             { value: "comptes", label: "Comptes", count: waiting.length || undefined },
-            { value: "vacances", label: "Vacances" },
           ]}
         />
         <ErrorText error={error} />
@@ -189,7 +188,6 @@ export default function Admin() {
           ))}
 
         {tab === "comptes" && <PeopleSection people={people} orgs={orgs} onAdd={addToOrg} onCreateOrg={() => setCreating(true)} onChanged={load} />}
-        {tab === "vacances" && <HolidaysSection />}
       </div>
 
       <OrgDetailSheet
@@ -198,7 +196,9 @@ export default function Admin() {
         invites={invites.filter((i) => i.org_id === current?.id)}
         poles={poles.filter((p) => p.org_id === current?.id)}
         poleMembers={poleMembers}
-        requests={requests.filter((p) => p.requested_org === current?.id && !(p.orgs ?? []).some((x: any) => x.id === current?.id))}
+        requests={requests.filter(
+          (p) => current && (p.orgs ?? []).length === 0 && !!p.message && normalize(p.message).includes(normalize(current.name))
+        )}
         onClose={() => setDetail(null)}
         onChanged={load}
         onAdd={addToOrg}
@@ -345,7 +345,7 @@ function OrgDetailSheet({
 
           {requests.length > 0 && (
             <section className="flex flex-col gap-2 rounded-md bg-brand-soft/60 p-3.5">
-              <h3 className="text-[15px] font-bold">Demandes pour rejoindre {org.name}</h3>
+              <h3 className="text-[15px] font-bold">Comptes en attente qui citent {org.name}</h3>
               {requests.map((p) => (
                 <div key={p.user_id} className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 text-[14px]">
@@ -620,89 +620,6 @@ function PersonRow({ person, orgs, onAdd, onCreateOrg, onRename }: { person: any
         </div>
       )}
     </div>
-  );
-}
-
-// ---------- Vacances scolaires (pour les alternants) ----------
-
-function HolidaysSection() {
-  const supabase = useMemo(() => createClient(), []);
-  const toast = useToast();
-  const [list, setList] = useState<any[]>([]);
-  const [label, setLabel] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const { data } = await supabase.from("school_holidays").select("*").order("starts_on");
-    setList(data ?? []);
-  }, [supabase]);
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (!label.trim() || !from || !to) return setError("Indique un nom et les deux dates.");
-    if (to < from) return setError("La date de fin est avant la date de début.");
-    const { error } = await supabase.from("school_holidays").insert({ label: label.trim(), starts_on: from, ends_on: to });
-    if (error) return setError(error.message);
-    setLabel("");
-    setFrom("");
-    setTo("");
-    setError(null);
-    toast("Vacances ajoutées");
-    load();
-  }
-
-  async function remove(id: string) {
-    const { error } = await supabase.from("school_holidays").delete().eq("id", id);
-    if (error) return toast(error.message, "error");
-    toast("Vacances retirées");
-    load();
-  }
-
-  const today = new Date().toISOString().slice(0, 10);
-  const fmt = (d: string) => new Date(`${d}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-
-  return (
-    <Card className="flex flex-col gap-3 p-5">
-      <h2 className="text-[17px] font-bold">Vacances scolaires</h2>
-      <p className="text-[14px] text-muted">
-        Facultatif : Hermes repère déjà les vacances dans l'emploi du temps de chaque alternant (semaines sans cours, périodes notées « vacances »). Ajoute ici seulement une période que les emplois du temps ne montrent pas, valable pour toute l'école.
-      </p>
-      {list.length === 0 && <p className="text-[14px] text-muted">Aucune période pour l'instant.</p>}
-      {list.map((h) => (
-        <div key={h.id} className={cn("flex flex-wrap items-center gap-2 border-t border-rule pt-2.5", h.ends_on < today && "opacity-60")}>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-bold">{h.label}</span>
-            <span className="block text-[13px] text-muted">
-              Du {fmt(h.starts_on)} au {fmt(h.ends_on)}
-              {h.ends_on < today ? ", passé" : ""}
-            </span>
-          </span>
-          <Button variant="link" className="text-[14px] text-late decoration-late" onClick={() => remove(h.id)}>
-            Retirer
-          </Button>
-        </div>
-      ))}
-      <form onSubmit={add} className="grid gap-2 rounded-md bg-paper p-3.5 sm:grid-cols-[1.4fr_1fr_1fr_auto] sm:items-end">
-        <Field label="Nom">
-          <input className={inputClass} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Vacances d'hiver" />
-        </Field>
-        <Field label="Du">
-          <input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} />
-        </Field>
-        <Field label="Au">
-          <input type="date" className={inputClass} value={to} onChange={(e) => setTo(e.target.value)} />
-        </Field>
-        <Button type="submit" variant="secondary">
-          Ajouter
-        </Button>
-      </form>
-      <ErrorText error={error} />
-    </Card>
   );
 }
 

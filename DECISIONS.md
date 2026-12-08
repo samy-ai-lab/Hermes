@@ -95,3 +95,10 @@
 - Notifications regroupées : une seule « N nouveaux messages » non lue par personne et par mission ; incognito → « Nouveau message » ; liens vers #discussion. Pastilles de non-lus (`my_unread_chats`) dans les listes, l'arborescence et l'organigramme ; l'onglet Discussion s'ouvre d'office s'il y a du non-lu.
 - Mission validée ou annulée : discussion en lecture seule.
 - Respo sur téléphone : titre « Ton pôle : … » et bouton « Nouvelle mission » dans l'onglet Équipe.
+
+## V4.1
+- Clic sur un créneau libre de « Ma semaine » : une seule fenêtre au titre du créneau, avec les onglets Réunion (bureau et respos, ouvert par défaut), Empêchement (ouvert par défaut pour les membres) et Mission (temps réservé pour une de ses missions). L'onglet Réunion est la fenêtre « + Réunion » en version courte (nom, durée, pôle, visibilité, disponibilité des invités) ; jour, lieu et invités sont sous « Plus d'options ». Empêchement : Colle, Rendez-vous, Soirée, Anniversaire, Sport, Entreprise, ou texte libre ; l'équipe voit seulement « occupé ».
+- Agenda de l'équipe : le clic sur un créneau ouvre la même fenêtre de réunion, avec les personnes choisies déjà invitées (l'ancienne fenêtre de créneau, en double, est supprimée).
+- Doublons retirés : bouton « Je ne suis pas dispo » au-dessus de la grille (le clic sur une heure suffit) ; sur téléphone, les deux boutons deviennent « + Ajouter à cette journée ».
+- Administration : onglet « Vacances » supprimé (les vacances et semaines en entreprise sont repérées dans les emplois du temps). Dans la fiche d'une asso, le bloc de demandes liste désormais les comptes en attente dont le message cite l'asso.
+- Retrouver les tâches collaboratives : section « Tes discussions » en haut de « Missions » (celles où tu participes, non lues en premier, ouverture directe sur la discussion) ; pastille du nombre de messages non lus sur l'onglet Missions (téléphone) et dans la barre latérale.

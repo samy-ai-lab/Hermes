@@ -141,7 +141,7 @@ function MyWeek({ monday }: { monday: Date }) {
   const [items, setItems] = useState<Item[]>([]);
   const [hasFeed, setHasFeed] = useState<boolean | null>(null);
   const [invites, setInvites] = useState<any[]>([]);
-  const [reserve, setReserve] = useState<null | { start: Date; mode?: "perso" | "mission" }>(null);
+  const [reserve, setReserve] = useState<null | { start: Date; mode?: "reunion" | "perso" | "mission" }>(null);
   const [free, setFree] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const [day, setDay] = useState(() => {
@@ -271,12 +271,9 @@ function MyWeek({ monday }: { monday: Date }) {
             ))}
           </div>
 
-          <div className="mt-3 hidden items-center justify-between gap-3 lg:flex">
-            <p className="text-[13px] text-muted">Clique sur une heure libre pour noter une indisponibilité ou réserver du temps pour une mission.</p>
-            <Button variant="secondary" onClick={() => setReserve({ start: new Date(days[0].getFullYear(), days[0].getMonth(), days[0].getDate(), 20), mode: "perso" })}>
-              Je ne suis pas dispo
-            </Button>
-          </div>
+          <p className="mt-3 hidden text-[13px] text-muted lg:block">
+            Clique sur une heure libre pour ajouter {o.isStaff || o.isRespo ? "une réunion, un empêchement" : "un empêchement"} ou du temps pour une mission.
+          </p>
           {/* Grille horaire (ordinateur) */}
           <div className="relative mt-3 hidden lg:block">
             <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))]" style={{ gridTemplateRows: `repeat(${totalRows}, ${ROW}px)` }}>
@@ -293,7 +290,7 @@ function MyWeek({ monday }: { monday: Date }) {
                     <button
                       key={`${di}-${h}`}
                       type="button"
-                      aria-label={`Réserver ${DAY_SHORT[di]} ${h}h`}
+                      aria-label={`Ajouter ${DAY_SHORT[di]} ${h}h`}
                       onClick={() => setReserve({ start })}
                       className={cn("border-l border-t border-[#E3E7EF] transition-colors hover:bg-accent-soft", sameDay(d, now) && "bg-brand-soft/40")}
                       style={{ gridColumn: di + 2, gridRow: `${Math.max(1, rowStart)} / span ${Math.max(1, Math.min(2, totalRows - rowStart + 1))}` }}
@@ -353,16 +350,9 @@ function MyWeek({ monday }: { monday: Date }) {
               </span>
             </button>
           ))}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setReserve({ start: new Date(days[day].getFullYear(), days[day].getMonth(), days[day].getDate(), 20), mode: "perso" })}>
-              Je ne suis pas dispo
-            </Button>
-            {myMissions.length > 0 && (
-              <Button variant="secondary" onClick={() => setReserve({ start: new Date(days[day].getFullYear(), days[day].getMonth(), days[day].getDate(), 18), mode: "mission" })}>
-                Réserver du temps pour une mission
-              </Button>
-            )}
-          </div>
+          <Button variant="secondary" className="mt-3 self-start" onClick={() => setReserve({ start: new Date(days[day].getFullYear(), days[day].getMonth(), days[day].getDate(), 18) })}>
+            <span aria-hidden="true" className="text-[18px] leading-none">+</span> Ajouter à cette journée
+          </Button>
         </Card>
       </div>
 
@@ -453,7 +443,7 @@ function WeekBlock({ it, style, onFree }: { it: Item; style: React.CSSProperties
   );
 }
 
-const PERSO_IDEAS = ["Soirée", "Anniversaire", "Colle", "Rendez-vous", "Sport", "Week-end"];
+const PERSO_IDEAS = ["Colle", "Rendez-vous", "Soirée", "Anniversaire", "Sport", "Entreprise"];
 const toDateInput = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Ajouter dans ma semaine : une indisponibilité perso, ou du temps réservé pour une mission. */
@@ -463,7 +453,7 @@ function ReserveSheet({
   onClose,
   onDone,
 }: {
-  target: null | { start: Date; mode?: "perso" | "mission" };
+  target: null | { start: Date; mode?: "reunion" | "perso" | "mission" };
   missions: any[];
   onClose: () => void;
   onDone: () => void;
@@ -471,7 +461,8 @@ function ReserveSheet({
   const o = useOrg();
   const toast = useToast();
   const supabase = useMemo(() => createClient(), []);
-  const [mode, setMode] = useState<"perso" | "mission">("perso");
+  const canMeet = o.isStaff || o.isRespo;
+  const [mode, setMode] = useState<"reunion" | "perso" | "mission">("perso");
   const [mission, setMission] = useState("");
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
@@ -486,7 +477,8 @@ function ReserveSheet({
   useEffect(() => {
     if (!target) return;
     const hh = target.start.getHours();
-    setMode(target.mode ?? (missions.length ? "mission" : "perso"));
+    // Bureau et respos : réunion par défaut ; les autres : empêchement.
+    setMode(target.mode ?? (canMeet ? "reunion" : "perso"));
     setMission(missions[0]?.id ?? "");
     setTitle("");
     setDate(toDateInput(target.start));
@@ -514,7 +506,7 @@ function ReserveSheet({
       if (error) return setError(error.message);
       toast("Créneau réservé");
     } else {
-      if (!title.trim()) return setError("Donne un nom : soirée, colle, anniversaire…");
+      if (!title.trim()) return setError("Choisis ou écris ce que c'est : colle, rendez-vous, soirée…");
       const [h2, m2] = to.split(":").map(Number);
       const end = new Date(y, mo - 1, d + (overnight ? 1 : 0), h2, m2);
       setBusy(true);
@@ -528,33 +520,38 @@ function ReserveSheet({
       });
       setBusy(false);
       if (error) return setError(error.message);
-      toast(weekly ? "Indisponibilité ajoutée, chaque semaine" : "Indisponibilité ajoutée");
+      toast(weekly ? "Empêchement ajouté, chaque semaine" : "Empêchement ajouté");
     }
     onDone();
     onClose();
   }
 
   return (
-    <Sheet open={!!target} onClose={onClose} title={mode === "perso" ? "Je ne suis pas dispo" : "Réserver du temps pour une mission"}>
+    <Sheet
+      open={!!target}
+      onClose={onClose}
+      title={target ? `${longDay(target.start.toISOString()).replace(/^./, (c) => c.toUpperCase())}, ${hourLabel(target.start.toISOString())}` : ""}
+    >
       <div className="flex flex-col gap-3.5">
-        {missions.length > 0 && (
+        {(canMeet || missions.length > 0) && (
           <Segmented
-            label="Que veux-tu ajouter"
+            label="Que veux-tu ajouter ?"
             value={mode}
             onChange={setMode}
             options={[
-              { value: "perso", label: "Indisponible" },
-              { value: "mission", label: "Pour une mission" },
+              ...(canMeet ? [{ value: "reunion" as const, label: "Réunion" }] : []),
+              { value: "perso" as const, label: "Empêchement" },
+              ...(missions.length > 0 ? [{ value: "mission" as const, label: "Mission" }] : []),
             ]}
           />
         )}
 
-        {mode === "perso" ? (
+        {mode === "reunion" && target ? (
+          <EventSheet embedded open presetStart={target.start} onClose={onClose} onCreated={onDone} />
+        ) : mode === "perso" ? (
           <>
-            <p className="text-[14px] text-muted">Soirée, anniversaire, colle… Le bureau verra seulement que tu es occupé·e, jamais le nom.</p>
-            <Field label="C'est quoi ?">
-              <input className={inputClass} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Anniversaire de Léa" />
-            </Field>
+            <p className="text-[14px] text-muted">L'équipe verra seulement que tu es occupé·e, jamais le détail.</p>
+            <span className="-mb-1.5 text-[14px] font-semibold">C'est quoi ?</span>
             <div className="flex flex-wrap gap-1.5">
               {PERSO_IDEAS.map((x) => (
                 <button
@@ -567,6 +564,7 @@ function ReserveSheet({
                 </button>
               ))}
             </div>
+            <input className={inputClass} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Ou écris-le : colle de maths, dentiste…" aria-label="C'est quoi ?" />
             <Field label="Jour">
               <input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
@@ -616,10 +614,14 @@ function ReserveSheet({
             </div>
           </>
         )}
-        <ErrorText error={error} />
-        <Button onClick={save} disabled={busy}>
-          {busy ? "Enregistrement…" : mode === "perso" ? "Ajouter à ma semaine" : "Réserver le créneau"}
-        </Button>
+        {mode !== "reunion" && (
+          <>
+            <ErrorText error={error} />
+            <Button onClick={save} disabled={busy}>
+              {busy ? "Enregistrement…" : mode === "perso" ? "Ajouter l'empêchement" : "Réserver le créneau"}
+            </Button>
+          </>
+        )}
       </div>
     </Sheet>
   );
@@ -862,9 +864,10 @@ function TeamAgenda({ monday }: { monday: Date }) {
         </aside>
       </div>
 
-      <SlotSheet
-        start={open}
-        users={picked}
+      <EventSheet
+        open={!!open}
+        presetStart={open}
+        presetUsers={picked}
         onClose={() => setOpen(null)}
         onCreated={() => {
           load();
@@ -878,121 +881,6 @@ function TeamAgenda({ monday }: { monday: Date }) {
 function Row({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
-
-function SlotSheet({ start, users, onClose, onCreated }: { start: Date | null; users: string[]; onClose: () => void; onCreated: () => void }) {
-  const o = useOrg();
-  const toast = useToast();
-  const supabase = useMemo(() => createClient(), []);
-  const [minutes, setMinutes] = useState(60);
-  const [people, setPeople] = useState<{ user_id: string; full_name: string; status: string }[]>([]);
-  const [title, setTitle] = useState("");
-  const [place, setPlace] = useState("");
-  const [announce, setAnnounce] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!start) return;
-    setMinutes(60);
-    setTitle("");
-    setPlace("");
-    setAnnounce(true);
-    setError(null);
-  }, [start]);
-
-  useEffect(() => {
-    if (!start || users.length === 0) return setPeople([]);
-    (async () => {
-      const { data, error } = await supabase.rpc("slot_people", {
-        p_org: o.org.id,
-        p_users: users,
-        p_start: start.toISOString(),
-        p_end: new Date(start.getTime() + minutes * 60000).toISOString(),
-      });
-      if (error) return setError(error.message);
-      setPeople(data ?? []);
-    })();
-  }, [start, minutes, users, supabase, o.org.id]);
-
-  const end = start ? new Date(start.getTime() + minutes * 60000) : null;
-  const byStatus = (s: string) => people.filter((p) => p.status === s);
-  const dur = minutes % 60 ? `${Math.floor(minutes / 60)}h30` : `${minutes / 60}h`;
-
-  async function create() {
-    if (!start || !end) return;
-    if (!title.trim()) return setError("Donne un nom à l'événement.");
-    setBusy(true);
-    setError(null);
-    const { error } = await supabase.rpc("create_event", {
-      p_org: o.org.id,
-      p_title: title,
-      p_start: start.toISOString(),
-      p_end: end.toISOString(),
-      p_users: users,
-      p_place: place || null,
-      p_announce: announce,
-    });
-    setBusy(false);
-    if (error) return setError(error.message);
-    toast(announce ? "Événement créé et annoncé dans le canal" : `Événement créé. ${plural(users.length, "personne invitée", "personnes invitées")}.`);
-    onCreated();
-    onClose();
-  }
-
-  const group = (label: string, list: typeof people, tone: string) =>
-    list.length > 0 && (
-      <div className="flex flex-col gap-1">
-        <span className={cn("text-[13px] font-semibold", tone)}>
-          {label} ({list.length})
-        </span>
-        <p className="text-[14px]">{list.map((p) => p.full_name).join(", ")}</p>
-      </div>
-    );
-
-  return (
-    <Sheet open={!!start} onClose={onClose} title={start ? `${longDay(start.toISOString())}, ${hourLabel(start.toISOString())} – ${hourLabel(end!.toISOString())}` : ""}>
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <span className="text-[14px] font-semibold text-muted">Durée</span>
-          <Button variant="secondary" aria-label="Raccourcir" disabled={minutes <= 30} onClick={() => setMinutes((m) => m - 30)}>
-            −
-          </Button>
-          <span className="min-w-[48px] text-center text-[16px] font-bold">{dur}</span>
-          <Button variant="secondary" aria-label="Allonger" disabled={minutes >= 360} onClick={() => setMinutes((m) => m + 30)}>
-            +
-          </Button>
-        </div>
-        {group("Disponibles", byStatus("disponible"), "text-done")}
-        {group("Occupés", byStatus("occupe"), "text-late")}
-        {group("Agenda non renseigné", byStatus("inconnu"), "text-muted")}
-        {o.isStaff || o.isRespo ? (
-          <div className="flex flex-col gap-3 border-t border-rule pt-4">
-            <Field label="Nom de l'événement">
-              <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Réunion de pôle" />
-            </Field>
-            <Field label="Lieu (facultatif)">
-              <input className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Salle N16" />
-            </Field>
-            <Switch checked={announce} onChange={setAnnounce} label="Prévenir dans le canal d'annonces" />
-            <p className="-mt-2 text-[13px] text-muted">
-              {announce ? "Tous les membres de l'asso le voient dans les annonces et peuvent répondre Je viens ou Je ne viens pas." : "Seules les personnes sélectionnées sont invitées."}
-            </p>
-            <ErrorText error={error} />
-            <Button onClick={create} disabled={busy || (users.length === 0 && !announce)}>
-              {busy ? "Création…" : announce ? "Créer et annoncer l'événement" : `Créer et inviter ${plural(users.length, "personne", "personnes")}`}
-            </Button>
-          </div>
-        ) : (
-          <>
-            <ErrorText error={error} />
-            <p className="text-[13px] text-muted">Seuls le bureau et les respos peuvent créer une réunion. Partage ce créneau avec eux.</p>
-          </>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
 
 // =====================================================================
 // Nouvelle réunion (bouton « + Réunion », bureau et respos)
@@ -1013,7 +901,24 @@ function nextSlot() {
   return d;
 }
 
-function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onClose: () => void; onCreated: () => void; editing?: any }) {
+function EventSheet({
+  open,
+  onClose,
+  onCreated,
+  editing,
+  embedded = false,
+  presetStart = null,
+  presetUsers,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+  editing?: any;
+  /** Affichée dans une autre fenêtre (clic sur un créneau) : version courte. */
+  embedded?: boolean;
+  presetStart?: Date | null;
+  presetUsers?: string[];
+}) {
   const o = useOrg();
   const toast = useToast();
   const supabase = useMemo(() => createClient(), []);
@@ -1025,6 +930,7 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
   const [invited, setInvited] = useState<Set<string>>(new Set());
   const [poles, setPoles] = useState<string[]>([]);
   const [announce, setAnnounce] = useState(false);
+  const [more, setMore] = useState(!embedded);
   const [people, setPeople] = useState<{ user_id: string; full_name: string; status: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1060,6 +966,7 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setMore(!embedded || !!editing);
     if (editing) {
       // Modification : on repart de la réunion telle qu'elle est.
       const st = new Date(editing.starts_at);
@@ -1076,18 +983,25 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
       setAnnounce(!!editing.announced);
       return;
     }
-    const s = nextSlot();
+    const s = presetStart ?? nextSlot();
     setTitle("");
     setDay(dateInput(s));
-    setTime(`${pad(s.getHours())}:00`);
+    setTime(`${pad(s.getHours())}:${pad(s.getMinutes())}`);
     setMinutes(60);
     setPlace("");
+    if (presetUsers?.length) {
+      // Depuis l'agenda de l'équipe : les personnes choisies sont invitées.
+      setPoles([]);
+      setInvited(new Set(presetUsers.filter((id) => id !== meId)));
+      setAnnounce(false);
+      return;
+    }
     // Un respo cible son pôle par défaut, visible par toute l'asso ; le bureau choisit.
     const first = !o.isStaff && targetable[0] ? [targetable[0].id] : [];
     setPoles(first);
     setInvited(new Set());
     setAnnounce(first.length > 0);
-  }, [open, editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, editing?.id, presetStart?.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = day && time ? new Date(`${day}T${time}`) : null;
   const end = start ? new Date(start.getTime() + minutes * 60000) : null;
@@ -1150,12 +1064,12 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
     onClose();
   }
 
-  return (
-    <Sheet open={open} onClose={onClose} title={editing ? "Modifier la réunion" : "Nouvelle réunion"}>
+  const content = (
       <div className="flex flex-col gap-4">
         <Field label="Nom">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Réunion de pôle" maxLength={120} autoFocus={!editing} />
         </Field>
+        {more && (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Jour">
             <input type="date" className={inputClass} value={day} min={editing ? undefined : dateInput(new Date())} onChange={(e) => setDay(e.target.value)} />
@@ -1164,6 +1078,7 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
             <input type="time" step={900} className={inputClass} value={time} onChange={(e) => setTime(e.target.value)} />
           </Field>
         </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-[14px] font-semibold text-muted">Durée</span>
           <Button variant="secondary" aria-label="Raccourcir" disabled={minutes <= 30} onClick={() => setMinutes((m) => m - 30)}>
@@ -1179,9 +1094,11 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
             </span>
           )}
         </div>
-        <Field label="Lieu (facultatif)">
-          <input className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Salle N16, ou lien Teams / Meet" />
-        </Field>
+        {more && (
+          <Field label="Lieu (facultatif)">
+            <input className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Salle N16, ou lien Teams / Meet" />
+          </Field>
+        )}
 
         {targetable.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-rule pt-4">
@@ -1210,11 +1127,29 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
             <p className="text-[13px] text-muted">
               {poles.length
                 ? `Ses membres sont invités d'office (${plural(viaPole.size - (viaPole.has(meId ?? "") ? 1 : 0), "personne", "personnes")}) et la réunion porte la pastille du pôle.`
-                : "Aucun pôle : invite les personnes une par une ci-dessous."}
+                : more
+                ? "Aucun pôle : invite les personnes une par une ci-dessous."
+                : "Aucun pôle : choisis un pôle, ou invite des personnes dans « Plus d'options »."}
             </p>
           </div>
         )}
 
+        {!more && (
+          <div className="flex flex-col gap-1.5">
+            {people.length > 0 && (
+              <p className={cn("text-[14px] font-semibold", busyPeople.length ? "text-late" : "text-done")}>
+                {busyPeople.length
+                  ? `${plural(busyPeople.length, "personne occupée", "personnes occupées")} sur ce créneau : ${busyPeople.map((p) => p.full_name).join(", ")}`
+                  : `${plural(people.filter((p) => p.status === "disponible").length, "invité libre", "invités libres")} sur ce créneau`}
+              </p>
+            )}
+            <Button variant="link" className="self-start" onClick={() => setMore(true)}>
+              Plus d'options : jour, lieu, {everyone.length ? `invités (${everyone.length})` : "invités"}
+            </Button>
+          </div>
+        )}
+
+        {more && (
         <div className="flex flex-col gap-2.5 border-t border-rule pt-4">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[15px] font-bold">{poles.length ? "Inviter aussi" : "Qui inviter ?"}</span>
@@ -1265,6 +1200,8 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
           )}
         </div>
 
+        )}
+
         <fieldset className="flex flex-col gap-2 border-t border-rule pt-4">
           <legend className="pb-2 text-[15px] font-bold">Qui peut la voir ?</legend>
           {[
@@ -1303,9 +1240,16 @@ function EventSheet({ open, onClose, onCreated, editing }: { open: boolean; onCl
             ? "Enregistrer les modifications"
             : announce
             ? "Créer et annoncer la réunion"
-            : `Créer et inviter ${plural(everyone.length, "personne", "personnes")}`}
+            : everyone.length
+            ? `Créer et inviter ${plural(everyone.length, "personne", "personnes")}`
+            : "Créer la réunion"}
         </Button>
       </div>
+  );
+  if (embedded) return content;
+  return (
+    <Sheet open={open} onClose={onClose} title={editing ? "Modifier la réunion" : "Nouvelle réunion"}>
+      {content}
     </Sheet>
   );
 }
