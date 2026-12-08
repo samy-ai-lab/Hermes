@@ -108,3 +108,4 @@
 - Pastille de l'onglet Messages = messages non lus + réponses attendues dans le canal (temps réel).
 - Téléphone : quatre onglets (Missions, Messages, Agenda, Équipe) ; le Bilan devient une icône dans la barre du haut pour le bureau. La section « Tes discussions » de Missions est retirée (doublon de Messages).
 - La page Annonces garde un lien « ‹ Messages » pour revenir.
+- Pastilles « à faire » sur chaque onglet (téléphone et barre latérale) : Missions = mes missions en retard ou à corriger + rendus que je dois valider ; Messages = non-lus + réponses attendues dans le canal ; Agenda = invitations à des réunions de l'asso sans réponse ; Équipe / Organigramme = missions sans personne que je peux confier (bureau et respos). Mises à jour en temps réel et après chaque réponse.

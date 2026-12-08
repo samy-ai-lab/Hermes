@@ -93,6 +93,7 @@ export function PostCard({ post, onChange, compact = false }: { post: Post; onCh
     if (error) return toast(error.message, "error");
     toast(post.my_vote ? "Vote modifié" : "Vote enregistré");
     onChange();
+    o.refreshUnread();
   }
 
   async function answer(response: "oui" | "non") {
@@ -103,6 +104,7 @@ export function PostCard({ post, onChange, compact = false }: { post: Post; onCh
     if (error) return toast(error.message, "error");
     toast(response === "oui" ? "C'est noté, tu viens" : "C'est noté, tu ne viens pas");
     onChange();
+    o.refreshUnread();
   }
 
   async function remove() {

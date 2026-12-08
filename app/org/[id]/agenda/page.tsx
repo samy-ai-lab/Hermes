@@ -193,6 +193,7 @@ function MyWeek({ monday }: { monday: Date }) {
     if (error) return toast(error.message, "error");
     toast(response === "oui" ? "C'est noté, tu viens" : "C'est noté, tu ne viens pas");
     load();
+    o.refreshUnread();
   }
 
   async function freeSlot() {
@@ -1294,6 +1295,7 @@ function EventDetailSheet({ eventId, onClose, onChanged }: { eventId: string | n
     if (error) return toast(error.message, "error");
     toast(response === "oui" ? "Noté, tu viens" : "Noté, tu ne viens pas");
     load();
+    o.refreshUnread();
     onChanged();
   }
 

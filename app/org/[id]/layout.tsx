@@ -44,10 +44,10 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   // Ordinateur : barre latérale complète.
   const side: NavItem[] = [
-    ...(canTeam ? [{ href: `${base}/equipe`, label: "Organigramme", icon: "organigramme", match: is("equipe") }] : []),
-    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch },
+    ...(canTeam ? [{ href: `${base}/equipe`, label: "Organigramme", icon: "organigramme", match: is("equipe"), badge: o.todo.equipe }] : []),
+    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch, badge: o.todo.missions },
     { href: `${base}/messages`, label: "Messages", icon: "chat", match: messagesMatch, badge: o.messagesBadge },
-    { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
+    { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda"), badge: o.todo.agenda },
     ...(!canTeam ? [{ href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") }] : []),
     ...(o.isStaff ? [{ href: `${base}/bilan`, label: "Bilan", icon: "bilan", match: is("bilan") }] : []),
     ...(o.isPresident ? [{ href: `${base}/reglages`, label: "Réglages", icon: "reglages", match: is("reglages") }] : []),
@@ -55,10 +55,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   // Téléphone : cinq onglets au plus.
   // Téléphone : Missions, Messages (canal + discussions), Agenda, Équipe. Le bilan reste sur ordinateur et dans Missions.
   const tabs: NavItem[] = [
-    { href: `${base}/missions`, label: "Missions", icon: "missions", match: (p: string) => missionsMatch(p) || is("bilan")(p) },
+    { href: `${base}/missions`, label: "Missions", icon: "missions", match: (p: string) => missionsMatch(p) || is("bilan")(p), badge: o.todo.missions },
     { href: `${base}/messages`, label: "Messages", icon: "chat", match: messagesMatch, badge: o.messagesBadge },
-    { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
-    { href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") },
+    { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda"), badge: o.todo.agenda },
+    { href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe"), badge: o.todo.equipe },
   ];
 
   return (
@@ -94,7 +94,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                 <Icon name={t.icon} size={20} />
                 {t.label}
                 {!!t.badge && (
-                  <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-ink" aria-label={`${t.badge} message${t.badge > 1 ? "s" : ""} non lu${t.badge > 1 ? "s" : ""}`}>
+                  <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[12px] font-bold text-ink" aria-label={`${t.badge} à faire`}>
                     {t.badge > 9 ? "9+" : t.badge}
                   </span>
                 )}
@@ -158,7 +158,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                   {!!t.badge && (
                     <span
                       className="absolute -top-1 right-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[11px] font-bold leading-none text-ink ring-2 ring-white"
-                      aria-label={`${t.badge} message${t.badge > 1 ? "s" : ""} non lu${t.badge > 1 ? "s" : ""}`}
+                      aria-label={`${t.badge} à faire`}
                     >
                       {t.badge > 9 ? "9+" : t.badge}
                     </span>

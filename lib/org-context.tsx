@@ -38,6 +38,8 @@ type OrgData = {
   channelTodo: number;
   /** Total pour l'onglet Messages : messages non lus + canal à répondre. */
   messagesBadge: number;
+  /** Pastilles des autres onglets : ce qui attend une action. */
+  todo: { missions: number; agenda: number; equipe: number };
 };
 
 const Ctx = createContext<OrgData | null>(null);
@@ -58,7 +60,21 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
 
   const [unread, setUnread] = useState<Record<string, { unread: number; mentioned: boolean }>>({});
   const [channelTodo, setChannelTodo] = useState(0);
+  const [invitesTodo, setInvitesTodo] = useState(0);
   const refreshUnread = useCallback(async () => {
+    // Invitations à des réunions de cette asso, sans réponse.
+    supabase.auth.getSession().then(async ({ data: { session } }: any) => {
+      const uid = session?.user?.id;
+      if (!uid) return;
+      const { data, error } = await supabase
+        .from("event_attendees")
+        .select("event_id, events!inner(org_id, ends_at)")
+        .eq("user_id", uid)
+        .eq("response", "attente")
+        .eq("events.org_id", orgId)
+        .gt("events.ends_at", new Date().toISOString());
+      if (!error) setInvitesTodo((data ?? []).length);
+    });
     supabase.rpc("channel_summary", { p_org: orgId }).then(({ data, error }: any) => {
       if (!error) setChannelTodo(data?.[0]?.todo ?? 0);
     });
@@ -208,8 +224,30 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
       refreshUnread,
       channelTodo,
       messagesBadge: Object.values(unread).reduce((n, u) => n + u.unread, 0) + channelTodo,
+      todo: (() => {
+        const canManageM = (m: any) => isStaff || (!!m?.pole_id && respoPoles.includes(m.pole_id)) || (!!m?.is_personal && m.created_by === meId);
+        const mine = state.assignees.filter((a) => a.user_id === meId).map((a) => missionById[a.mission_id]).filter(isWork);
+        // Missions : en retard ou à corriger chez moi, plus les rendus que je dois valider.
+        const myTodo = mine.filter((m) => m.status === "a_revoir" || isLate(m)).length;
+        const toReview = state.missions.filter(
+          (m) => m.status === "rendu" && (isStaff || (!!m.parent_id && !!m.pole_id && respoPoles.includes(m.pole_id)) || (!m.parent_id && m.created_by === meId))
+        ).length;
+        // Équipe : missions sans personne que je peux confier (comme « À confier »).
+        const toAssign =
+          isStaff || respoPoles.length
+            ? state.missions.filter(
+                (m) =>
+                  isOpen(m.status) &&
+                  !(byMission[m.id]?.length) &&
+                  canManageM(m) &&
+                  !m.is_personal &&
+                  (m.parent_id ? true : m.target_type === "person")
+              ).length
+            : 0;
+        return { missions: myTodo + toReview, agenda: invitesTodo, equipe: toAssign };
+      })(),
     };
-  }, [state, reload, unread, refreshUnread, channelTodo]);
+  }, [state, reload, unread, refreshUnread, channelTodo, invitesTodo]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
