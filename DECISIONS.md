@@ -102,3 +102,9 @@
 - Doublons retirés : bouton « Je ne suis pas dispo » au-dessus de la grille (le clic sur une heure suffit) ; sur téléphone, les deux boutons deviennent « + Ajouter à cette journée ».
 - Administration : onglet « Vacances » supprimé (les vacances et semaines en entreprise sont repérées dans les emplois du temps). Dans la fiche d'une asso, le bloc de demandes liste désormais les comptes en attente dont le message cite l'asso.
 - Retrouver les tâches collaboratives : section « Tes discussions » en haut de « Missions » (celles où tu participes, non lues en premier, ouverture directe sur la discussion) ; pastille du nombre de messages non lus sur l'onglet Missions (téléphone) et dans la barre latérale.
+
+## V4.2 — Onglet Messages
+- « Messages » remplace « Annonces » dans la barre du bas et la barre latérale, façon WhatsApp : le canal « Annonces <asso> » épinglé en haut (dernière annonce, nombre de sondages et d'événements à répondre), puis les discussions des tâches collaboratives où je participe, la plus récente d'abord (dernier message, heure, non-lus, @ si mention, « terminée »). Fonctions `my_chats` et `channel_summary`.
+- Pastille de l'onglet Messages = messages non lus + réponses attendues dans le canal (temps réel).
+- Téléphone : quatre onglets (Missions, Messages, Agenda, Équipe) ; le Bilan devient une icône dans la barre du haut pour le bureau. La section « Tes discussions » de Missions est retirée (doublon de Messages).
+- La page Annonces garde un lien « ‹ Messages » pour revenir.

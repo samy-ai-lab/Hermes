@@ -78,6 +78,7 @@ export default function MissionsPage() {
                 Nouvelle mission
               </Button>
             )}
+
           </div>
         }
       />
@@ -94,8 +95,6 @@ export default function MissionsPage() {
             ]}
           />
         )}
-
-        {view === "miennes" && <MyDiscussions />}
 
         {view === "miennes" && <LatestAnnouncement />}
 
@@ -183,54 +182,6 @@ function LatestAnnouncement() {
     <section aria-label="Dernière annonce" className="flex flex-col gap-2">
       <SectionTitle>Dernière annonce</SectionTitle>
       <PostCard post={last} onChange={reload} compact />
-    </section>
-  );
-}
-
-
-/**
- * Tes discussions : les tâches collaboratives auxquelles tu participes,
- * les messages non lus en premier. Toujours en haut, pour les retrouver vite sur téléphone.
- */
-function MyDiscussions() {
-  const o = useOrg();
-  const meId = o.me?.id;
-  const mineIds = new Set(o.assignees.filter((a) => a.user_id === meId).map((a) => a.mission_id));
-  const list = o.missions
-    .filter((m) => m.is_collab && m.status !== "annule" && (mineIds.has(m.id) || m.created_by === meId))
-    .filter((m) => isOpen(m.status) || (o.unreadOf(m.id)?.unread ?? 0) > 0)
-    .sort((a, b) => (o.unreadOf(b.id)?.unread ?? 0) - (o.unreadOf(a.id)?.unread ?? 0) || (b.created_at ?? "").localeCompare(a.created_at ?? ""));
-  if (list.length === 0) return null;
-  return (
-    <section className="flex flex-col gap-2">
-      <SectionTitle>Tes discussions</SectionTitle>
-      <div className="flex flex-col overflow-hidden rounded-md bg-white shadow-card">
-        {list.slice(0, 6).map((m) => {
-          const u = o.unreadOf(m.id);
-          const people = o.assigneesOf(m.id);
-          return (
-            <Link
-              key={m.id}
-              href={`/org/${o.org.id}/mission/${m.id}#discussion`}
-              className="flex min-h-14 items-center gap-3 border-b border-rule px-4 py-2.5 last:border-b-0 hover:bg-paper"
-            >
-              <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-full", u?.unread ? "bg-brand text-ink" : "bg-paper text-muted")}>
-                <Icon name="chat" size={18} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className={cn("block truncate text-[15px]", u?.unread ? "font-bold" : "font-semibold")}>{m.title}</span>
-                <span className="block truncate text-[13px] text-muted">
-                  {u?.unread
-                    ? `${u.unread} nouveau${u.unread > 1 ? "x" : ""} message${u.unread > 1 ? "s" : ""}${u.mentioned ? ", on t'a mentionné" : ""}`
-                    : `${people.length} participant${people.length > 1 ? "s" : ""}${m.status === "valide" ? " · terminée" : ""}`}
-                </span>
-              </span>
-              <Icon name="chevron" size={18} />
-            </Link>
-          );
-        })}
-      </div>
-      {list.length > 6 && <p className="px-1 text-[13px] text-muted">Et {list.length - 6} autre{list.length > 7 ? "s" : ""}, dans « Toutes ».</p>}
     </section>
   );
 }

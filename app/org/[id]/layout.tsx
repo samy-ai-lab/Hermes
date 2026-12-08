@@ -40,26 +40,25 @@ function Shell({ children }: { children: React.ReactNode }) {
   const canTeam = o.isStaff || o.isRespo;
   const is = (seg: string) => (p: string) => p === `${base}/${seg}` || p.startsWith(`${base}/${seg}/`);
   const missionsMatch = (p: string) => is("missions")(p) || is("mission")(p);
+  const messagesMatch = (p: string) => is("messages")(p) || is("annonces")(p);
 
   // Ordinateur : barre latérale complète.
   const side: NavItem[] = [
     ...(canTeam ? [{ href: `${base}/equipe`, label: "Organigramme", icon: "organigramme", match: is("equipe") }] : []),
-    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch, badge: o.missions.reduce((n, m) => n + (o.unreadOf(m.id)?.unread ?? 0), 0) },
-    { href: `${base}/annonces`, label: "Annonces", icon: "annonces", match: is("annonces") },
+    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch },
+    { href: `${base}/messages`, label: "Messages", icon: "chat", match: messagesMatch, badge: o.messagesBadge },
     { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
     ...(!canTeam ? [{ href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") }] : []),
     ...(o.isStaff ? [{ href: `${base}/bilan`, label: "Bilan", icon: "bilan", match: is("bilan") }] : []),
     ...(o.isPresident ? [{ href: `${base}/reglages`, label: "Réglages", icon: "reglages", match: is("reglages") }] : []),
   ];
   // Téléphone : cinq onglets au plus.
-  // Messages non lus dans les tâches collaboratives.
-  const unreadChats = o.missions.reduce((n, m) => n + (o.unreadOf(m.id)?.unread ?? 0), 0);
+  // Téléphone : Missions, Messages (canal + discussions), Agenda, Équipe. Le bilan reste sur ordinateur et dans Missions.
   const tabs: NavItem[] = [
-    { href: `${base}/missions`, label: "Missions", icon: "missions", match: missionsMatch, badge: unreadChats },
-    { href: `${base}/annonces`, label: "Annonces", icon: "annonces", match: is("annonces") },
+    { href: `${base}/missions`, label: "Missions", icon: "missions", match: (p: string) => missionsMatch(p) || is("bilan")(p) },
+    { href: `${base}/messages`, label: "Messages", icon: "chat", match: messagesMatch, badge: o.messagesBadge },
     { href: `${base}/agenda`, label: "Agenda", icon: "agenda", match: is("agenda") },
     { href: `${base}/equipe`, label: "Équipe", icon: "equipe", match: is("equipe") },
-    ...(o.isStaff ? [{ href: `${base}/bilan`, label: "Bilan", icon: "bilan", match: is("bilan") }] : []),
   ];
 
   return (
@@ -126,6 +125,11 @@ function Shell({ children }: { children: React.ReactNode }) {
             Hermes · {o.org.name}
           </Link>
           <div className="flex items-center gap-1">
+            {o.isStaff && (
+              <Link href={`${base}/bilan`} aria-label="Bilan" className="grid h-11 w-11 place-items-center rounded-full text-white hover:bg-ink-2">
+                <Icon name="bilan" size={22} />
+              </Link>
+            )}
             <Bell onInk />
             <Link href="/compte" aria-label="Mon compte" className="flex h-11 w-11 items-center justify-center">
               <Avatar person={o.me} size={34} inverted />

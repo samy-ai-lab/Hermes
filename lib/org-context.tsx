@@ -34,6 +34,10 @@ type OrgData = {
   /** Messages non lus d'une tâche collaborative (pastilles). */
   unreadOf: (missionId: string) => { unread: number; mentioned: boolean } | null;
   refreshUnread: () => Promise<void>;
+  /** Sondages et événements du canal qui attendent ma réponse. */
+  channelTodo: number;
+  /** Total pour l'onglet Messages : messages non lus + canal à répondre. */
+  messagesBadge: number;
 };
 
 const Ctx = createContext<OrgData | null>(null);
@@ -53,7 +57,11 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
   });
 
   const [unread, setUnread] = useState<Record<string, { unread: number; mentioned: boolean }>>({});
+  const [channelTodo, setChannelTodo] = useState(0);
   const refreshUnread = useCallback(async () => {
+    supabase.rpc("channel_summary", { p_org: orgId }).then(({ data, error }: any) => {
+      if (!error) setChannelTodo(data?.[0]?.todo ?? 0);
+    });
     const { data, error } = await supabase.rpc("my_unread_chats", { p_org: orgId });
     if (error) return; // base pas encore à jour : pas de pastilles
     const map: Record<string, { unread: number; mentioned: boolean }> = {};
@@ -131,6 +139,7 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
       .channel(`org-${orgId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "missions", filter: `org_id=eq.${orgId}` }, soon)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "mission_messages", filter: `org_id=eq.${orgId}` }, unreadSoon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "announcements", filter: `org_id=eq.${orgId}` }, unreadSoon)
       .subscribe();
     return () => {
       clearTimeout(timer);
@@ -197,8 +206,10 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
       reload,
       unreadOf: (missionId) => unread[missionId] ?? null,
       refreshUnread,
+      channelTodo,
+      messagesBadge: Object.values(unread).reduce((n, u) => n + u.unread, 0) + channelTodo,
     };
-  }, [state, reload, unread, refreshUnread]);
+  }, [state, reload, unread, refreshUnread, channelTodo]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

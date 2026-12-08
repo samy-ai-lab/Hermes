@@ -22,8 +22,9 @@ export default function AnnoncesPage() {
   return (
     <>
       <PageHeader
-        title="Annonces"
+        title={`Annonces ${o.org.name}`}
         subtitle={pending ? `${pending}.` : `Le canal de ${o.org.name}.`}
+        back={{ href: `/org/${o.org.id}/messages`, label: "Messages" }}
         width="lg:max-w-3xl"
         action={
           o.isStaff ? (
