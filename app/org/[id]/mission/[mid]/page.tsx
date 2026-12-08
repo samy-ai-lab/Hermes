@@ -5,13 +5,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { MissionResources } from "@/components/resources";
+import { MissionChat } from "@/components/chat";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
 import { WingMark } from "@/components/brand";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { AiSplitSheet, AssignSheet, EditMissionSheet, NewMissionSheet, PersoBadge } from "@/components/missions";
-import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, StatusChip, cn, inputClass } from "@/components/ui";
+import { Avatar, Button, Card, ConfirmSheet, Empty, ErrorText, Field, Icon, Segmented, StatusChip, cn, inputClass } from "@/components/ui";
 import { PRIORITY_LABEL, dueText, formatDateTime, isOpen, isReadyToClose, longDay, personName, plural, shortDay } from "@/lib/format";
 
 export default function MissionDetail() {
@@ -33,6 +34,7 @@ export default function MissionDetail() {
   const [adding, setAdding] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [confirm, setConfirm] = useState<null | "close" | "delete">(null);
+  const [tab, setTab] = useState<"details" | "discussion" | null>(null);
 
   const mission = o.missionById[mid];
 
@@ -189,6 +191,20 @@ export default function MissionDetail() {
     { at: mission.created_at, who: creator, text: isPersonal ? "a lancé cette mission perso" : `a confié la mission ${confiedTo}`.trim() },
   ].sort((a, b) => b.at.localeCompare(a.at));
 
+  const unread = o.unreadOf(mission.id);
+  // Discussion ouverte d'office s'il y a des messages non lus, ou depuis une notification (#discussion).
+  const currentTab = tab ?? (mission.is_collab && (unread?.unread || (typeof window !== "undefined" && window.location.hash === "#discussion")) ? "discussion" : "details");
+
+  async function makeCollab() {
+    setBusy(true);
+    const { error } = await supabase.from("missions").update({ is_collab: true }).eq("id", mission.id);
+    setBusy(false);
+    if (error) return setError(error.message);
+    await o.reload();
+    setTab("discussion");
+    toast("Mission collaborative : ajoute les participants depuis la discussion.");
+  }
+
   return (
     <>
       <PageHeader title={mission.title} subtitle={<span className="hidden lg:inline">{sentenceText}</span>} back={back} action={<span className="lg:hidden"><StatusChip mission={mission} children={children} /></span>} />
@@ -203,6 +219,23 @@ export default function MissionDetail() {
         <div className="lg:hidden">{manageButtons}</div>
         <ErrorText error={error} />
 
+        {mission.is_collab && (
+          <Segmented
+            label="Vue de la mission"
+            value={currentTab}
+            onChange={setTab}
+            options={[
+              { value: "details", label: "Détails" },
+              { value: "discussion", label: unread?.unread ? `Discussion (${unread.unread})` : "Discussion" },
+            ]}
+          />
+        )}
+
+        {mission.is_collab && currentTab === "discussion" ? (
+          <Card className="p-3 lg:p-5">
+            <MissionChat mission={mission} />
+          </Card>
+        ) : (
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-3 lg:gap-4">
             {mission.status === "valide" && (
@@ -271,6 +304,19 @@ export default function MissionDetail() {
                 {mission.priority !== "normale" && <span className="ml-auto text-[13px] text-muted">Priorité {PRIORITY_LABEL[mission.priority]?.toLowerCase()}</span>}
               </div>
             </Card>
+
+            {!mission.is_collab && canManage && isOpen(mission.status) && !isPoleRoot && (
+              <Card className="flex flex-wrap items-center gap-3 p-4">
+                <Icon name="chat" size={22} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-bold">Travailler à plusieurs ?</p>
+                  <p className="text-[14px] text-muted">Rends la mission collaborative : plusieurs participants et une discussion pour décider ensemble.</p>
+                </div>
+                <Button variant="secondary" disabled={busy} onClick={makeCollab}>
+                  Rendre collaborative
+                </Button>
+              </Card>
+            )}
 
             <MissionResources key={mission.id} mission={mission} parent={parent} />
 
@@ -443,6 +489,7 @@ export default function MissionDetail() {
             )}
           </aside>
         </div>
+        )}
       </PageBody>
 
       <AssignSheet mission={assigning} onClose={() => setAssigning(null)} />

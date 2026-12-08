@@ -243,7 +243,7 @@ export function MissionResources({ mission, parent }: { mission: any; parent?: a
   }, [load]);
 
   const own = items.filter((r) => r.mission_id === mission.id);
-  const inherited = items.filter((r) => r.mission_id !== mission.id);
+  const inherited = parent ? items.filter((r) => r.mission_id === parent.id) : [];
   const images = [...own, ...inherited].filter((r) => r.kind === "image");
   const room = MAX_RESOURCES - own.length;
 

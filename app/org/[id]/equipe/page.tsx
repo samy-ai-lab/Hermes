@@ -8,6 +8,7 @@ import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
 import { Route } from "@/components/route";
 import { PageBody, PageHeader } from "@/components/page-header";
+import { UnreadBadge } from "@/components/chat";
 import { AssignSheet, MissionTree, NewMissionSheet, assignMission, reassignMission } from "@/components/missions";
 import { Avatar, Button, Card, Empty, Icon, SectionTitle, Segmented, Sheet, cn } from "@/components/ui";
 import { dueText, isLate, isOpen, personName, plural, shortDay } from "@/lib/format";
@@ -88,8 +89,12 @@ export default function EquipePage() {
   return (
     <>
       <PageHeader
-        title="L'équipe"
-        subtitle={`${o.org.name}, ${plural(o.members.length, "personne", "personnes")}`}
+        title={!o.isStaff && o.isRespo ? `Ton pôle : ${o.poles.filter((p) => o.respoPoles.includes(p.id)).map((p) => p.name).join(", ")}` : "L'équipe"}
+        subtitle={
+          !o.isStaff && o.isRespo
+            ? plural(new Set(o.poleMembers.filter((pm) => o.respoPoles.includes(pm.pole_id)).map((pm) => pm.user_id)).size, "personne", "personnes")
+            : `${o.org.name}, ${plural(o.members.length, "personne", "personnes")}`
+        }
         desktopTitle={!o.isStaff && o.isRespo ? `Ton pôle : ${o.poles.filter((p) => o.respoPoles.includes(p.id)).map((p) => p.name).join(", ")}` : `Organigramme de ${o.org.name}`}
         desktopSubtitle={
           o.isStaff
@@ -99,7 +104,7 @@ export default function EquipePage() {
             : `${plural(o.members.length, "personne", "personnes")}`
         }
         action={
-          o.isStaff ? (
+          o.isStaff || o.isRespo ? (
             <Button variant="onInk" className="lg:hidden" onClick={() => setCreating(true)}>
               Nouvelle mission
             </Button>
@@ -681,6 +686,12 @@ function WorkCard({ mission, personId, dragging, onReassign }: { mission: any; p
       <a href={`/org/${o.org.id}/mission/${mission.id}`} className="text-[15px] font-bold leading-tight hover:underline" onPointerDown={(e: any) => e.stopPropagation()}>
         {mission.title}
       </a>
+      {mission.is_collab && (
+        <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted">
+          <Icon name="chat" size={13} /> Collaborative · {o.assigneesOf(mission.id).length} pers.
+          <UnreadBadge missionId={mission.id} />
+        </span>
+      )}
       <Route color={o.colorOf(mission)} from={o.assignedAt(mission.id, personId)} mission={mission} />
       <span className="flex items-center justify-between gap-2">
         <span className={cn("text-[13px]", late ? "font-bold text-late" : "text-muted")}>{dueText(mission)}</span>

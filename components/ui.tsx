@@ -366,6 +366,13 @@ const ICON_PATHS: Record<string, string> = {
   clip: "M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7.5",
   close: "M6 6l12 12 M18 6L6 18",
   download: "M12 4v11 M7 10.5l5 5 5-5 M5 20h14",
+  chat: "M4 5h16v11H9l-5 4z",
+  send: "M4 12l16-8-6 16-3-7z M11 13l9-9",
+  reply: "M10 8L5 12l5 4 M5 12h9a5 5 0 0 1 5 5v1",
+  pin: "M9 4h6l-1 6 3 3H7l3-3z M12 13v7",
+  poll: "M5 20V10 M12 20V4 M19 20v-7",
+  edit: "M4 20h4L19 9l-4-4L4 16z M14 6l4 4",
+  trash: "M5 7h14 M10 7V4h4v3 M7 7l1 13h8l1-13",
 };
 
 export function Icon({ name, size = 22, className = "" }: { name: keyof typeof ICON_PATHS | string; size?: number; className?: string }) {

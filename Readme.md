@@ -22,7 +22,7 @@ Next.js + Supabase + Vercel. Plan complet : voir le document « plan-appli-gesti
 - **Semaines en entreprise repérées** : pour les alternants, les semaines sans aucun cours dans l'emploi du temps importé (et les périodes notées « vacances », « férié »…) comptent comme semaines entières en entreprise.
 - Toujours là : push sur téléphone, relances automatiques J-2, jour J et retard, bilan « qui a fait quoi ».
 
-**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`, `0007_comptes_en_attente.sql`, `0008_alternance.sql`, `0009_annonces_agenda.sql`, `0010_missions_perso_vacances_auto.sql`, puis `0011_sondages_bureau.sql`, puis `0012_inscription_discrete.sql`, puis `0013_nom_par_presidence.sql`, puis `0014_ressources_reunions.sql`, puis `0015_reunions_modifiables.sql`, puis `0016_reunions_pole.sql`, puis `0017_respo_missions.sql`.
+**Migrations SQL à exécuter dans l'ordre** (Supabase > SQL Editor) : `0001_schema.sql`, `0002_set_my_name.sql`, `0003_workflow.sql`, `0004_v1.sql`, `0005_v2.sql`, `0006_v2_interface.sql`, `0007_comptes_en_attente.sql`, `0008_alternance.sql`, `0009_annonces_agenda.sql`, `0010_missions_perso_vacances_auto.sql`, puis `0011_sondages_bureau.sql`, puis `0012_inscription_discrete.sql`, puis `0013_nom_par_presidence.sql`, puis `0014_ressources_reunions.sql`, puis `0015_reunions_modifiables.sql`, puis `0016_reunions_pole.sql`, puis `0017_respo_missions.sql`, puis `0018_taches_collaboratives.sql`.
 
 **Où en est ma base ?** Colle `supabase/VERIFIER-LA-BASE.sql` dans le SQL Editor : il liste chaque étape (OK ou A FAIRE) et le fichier ou la commande à lancer. Il ne modifie rien.
 

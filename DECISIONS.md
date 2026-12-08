@@ -86,3 +86,12 @@
 ## V3.5
 - Un respo crée des missions pour son pôle (bouton « Nouvelle mission » dans l'organigramme et la page Missions), sans attendre une mission du bureau. La mission est rattachée au pôle et ne peut être confiée qu'à ses membres (garde-fou patché : `respo_root_ok`). Elle apparaît dans « À confier » et se glisse sur un membre.
 - Vue respo de l'organigramme : la liste « sans mission depuis un mois » ne montre que les membres de ses pôles ; textes du tiroir sans répétition ; compteur « 0 en cours » masqué.
+
+## V4 — Tâches collaboratives
+- Interrupteur « Tâche collaborative » à la création d'une mission ou d'une mission perso (ou plus tard : « Rendre collaborative »), avec « Qui participe ? ». Participants = assignés (+ créateur). Ajout/retrait : créateur, respo du pôle, bureau ; pour une mission perso, son créateur (garde-fou `collab_perso_ok`).
+- Onglet « Discussion » (`chat_feed`, temps réel sur `mission_messages` et `mission_votes`) : messages, réponses, mentions @ (notifiées, même en mode discret), images et fichiers (espace « ressources », 10 Mo), votes rapides (2 à 6 choix, vote modifiable), décisions épinglées en haut (créateur, respo, bureau ; un vote peut devenir une décision).
+- Corrections : l'auteur modifie ou supprime pendant 15 minutes ; le bureau peut retirer un message (« Message retiré par le bureau »).
+- Lecture : participants et gestionnaires ; le bureau et les respos du pôle lisent sans être notifiés (sauf mention).
+- Notifications regroupées : une seule « N nouveaux messages » non lue par personne et par mission ; incognito → « Nouveau message » ; liens vers #discussion. Pastilles de non-lus (`my_unread_chats`) dans les listes, l'arborescence et l'organigramme ; l'onglet Discussion s'ouvre d'office s'il y a du non-lu.
+- Mission validée ou annulée : discussion en lecture seule.
+- Respo sur téléphone : titre « Ton pôle : … » et bouton « Nouvelle mission » dans l'onglet Équipe.

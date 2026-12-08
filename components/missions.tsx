@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ResourcePicker } from "@/components/resources";
+import { CollabFields, UnreadBadge } from "@/components/chat";
 import { type Draft, saveDraft } from "@/lib/resources";
 import { useOrg } from "@/lib/org-context";
 import { useToast } from "@/components/providers";
@@ -66,6 +67,7 @@ export function MissionRow({ mission, userId, showPeople = false }: { mission: a
             <span className="block text-[17px] font-bold leading-tight">
               {mission.is_personal && <PersoBadge />}
               {mission.title}
+              <UnreadBadge missionId={mission.id} className="ml-2 align-middle" />
             </span>
             {parent && <span className="mt-0.5 block truncate text-[13px] text-muted">Pour {parent.title}</span>}
             {!parent && mission.target_type === "pole" && pole && <span className="mt-0.5 block text-[13px] text-muted">Pôle {pole.name}</span>}
@@ -258,6 +260,8 @@ export function NewMissionSheet({
   // Un respo (hors bureau) crée une mission rattachée à l'un de ses pôles.
   const respoMode = !parent && !o.isStaff && o.respoPoles.length > 0;
   const [pole, setPole] = useState<string>("");
+  const [collab, setCollab] = useState(false);
+  const [collabPeople, setCollabPeople] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isSub = !!parent;
@@ -274,6 +278,8 @@ export function NewMissionSheet({
     setDrafts([]);
     setShowResources(false);
     setPole(o.respoPoles[0] ?? "");
+    setCollab(false);
+    setCollabPeople([]);
     setError(null);
   }, [open, parent?.id, parent?.due_at, preset?.pole, preset?.user]);
 
@@ -286,6 +292,7 @@ export function NewMissionSheet({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return setError("Donne un titre à la mission.");
+    if (collab && collabPeople.length === 0) return setError("Choisis au moins une personne qui participe.");
     setBusy(true);
     setError(null);
     const { data, error } = await supabase
@@ -301,6 +308,7 @@ export function NewMissionSheet({
         priority,
         target_type: "person",
         ...(respoMode ? { pole_id: pole } : {}),
+        ...(collab ? { is_collab: true } : {}),
       })
       .select()
       .single();
@@ -316,7 +324,16 @@ export function NewMissionSheet({
     }
     if (resourceErrors.length) toast(`Mission créée, mais certaines ressources n'ont pas été ajoutées : ${resourceErrors.join(" · ")}`, "error");
     let label = "";
-    if (target) {
+    if (collab) {
+      // Tâche collaborative : chaque participant reçoit la mission.
+      const errs: string[] = [];
+      for (const id of collabPeople) {
+        const err = await assignMission(data.id, { user: id });
+        if (err) errs.push(err);
+      }
+      if (errs.length) toast(`Certaines personnes n'ont pas pu être ajoutées : ${errs[0]}`, "error");
+      label = ` et partagée avec ${collabPeople.length} personne${collabPeople.length > 1 ? "s" : ""}`;
+    } else if (target) {
       const [kind, id] = target.split(":");
       const err = await assignMission(data.id, kind === "pole" ? { pole: id } : { user: id });
       if (err) {
@@ -397,6 +414,14 @@ export function NewMissionSheet({
             </select>
           </Field>
         )}
+        <CollabFields
+          enabled={collab}
+          onEnabled={setCollab}
+          people={people.filter((p: any) => p.id !== o.me?.id).concat(people.some((p: any) => p.id === o.me?.id) ? [o.me] : [])}
+          selected={collabPeople}
+          onSelected={setCollabPeople}
+        />
+        {!collab && (
         <Field label={respoMode ? `Confier à quelqu'un du pôle ${o.poles.find((p: any) => p.id === pole)?.name ?? ""}` : "Confier à"}>
           <select className={inputClass} value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="">Plus tard</option>
@@ -418,6 +443,7 @@ export function NewMissionSheet({
             </optgroup>
           </select>
         </Field>
+        )}
         <ErrorText error={error} />
         <Button type="submit" disabled={busy}>
           {busy ? "Création…" : isSub ? "Créer la sous-mission" : "Créer la mission"}
@@ -623,6 +649,8 @@ export function PersonalMissionSheet({ open, onClose }: { open: boolean; onClose
   const [context, setContext] = useState("");
   const [due, setDue] = useState("");
   const [pole, setPole] = useState("");
+  const [collab, setCollab] = useState(false);
+  const [collabPeople, setCollabPeople] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const myPoles = o.poles.filter((p) => o.poleMembers.some((pm) => pm.pole_id === p.id && pm.user_id === o.me?.id));
@@ -633,15 +661,18 @@ export function PersonalMissionSheet({ open, onClose }: { open: boolean; onClose
     setContext("");
     setDue("");
     setPole(myPoles.length === 1 ? myPoles[0].id : "");
+    setCollab(false);
+    setCollabPeople([]);
     setError(null);
   }, [open]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return setError("Donne un titre à ta mission.");
+    if (collab && collabPeople.length === 0) return setError("Choisis au moins une personne avec qui la faire.");
     setBusy(true);
     setError(null);
-    const { error } = await supabase.rpc("create_personal_mission", {
+    const { data: newId, error } = await supabase.rpc("create_personal_mission", {
       p_org: o.org.id,
       p_title: title.trim(),
       p_context: context.trim() || null,
@@ -649,10 +680,14 @@ export function PersonalMissionSheet({ open, onClose }: { open: boolean; onClose
       p_due: due ? new Date(`${due}T18:00`).toISOString() : null,
       p_pole: pole || null,
     });
+    if (!error && collab && newId) {
+      await supabase.from("missions").update({ is_collab: true }).eq("id", newId);
+      for (const id of collabPeople) await assignMission(newId as string, { user: id });
+    }
     setBusy(false);
     if (error) return setError(error.message);
     await o.reload();
-    toast("Mission perso lancée. Le bureau la verra dans le bilan.");
+    toast(collab ? "Mission perso lancée, la discussion est ouverte." : "Mission perso lancée. Le bureau la verra dans le bilan.");
     onClose();
   }
 
@@ -686,6 +721,13 @@ export function PersonalMissionSheet({ open, onClose }: { open: boolean; onClose
             </Field>
           )}
         </div>
+        <CollabFields
+          enabled={collab}
+          onEnabled={setCollab}
+          people={o.members.map((m: any) => m.profiles).filter((p: any) => p && p.id !== o.me?.id)}
+          selected={collabPeople}
+          onSelected={setCollabPeople}
+        />
         <ErrorText error={error} />
         <Button type="submit" disabled={busy}>
           {busy ? "Création…" : "Lancer ma mission"}
@@ -726,6 +768,7 @@ export function MissionTree({ mission, defaultOpen = false }: { mission: any; de
               {mission.title}
             </span>
             <StatusChip mission={mission} children={children} />
+            <UnreadBadge missionId={mission.id} />
           </span>
           <span className="mt-0.5 block text-[13px] text-muted">
             {sub}
@@ -774,7 +817,10 @@ export function MissionTree({ mission, defaultOpen = false }: { mission: any; de
                         className={cn("relative z-10 h-3 w-3 shrink-0 rounded-full border-[3px] bg-white", c.status === "valide" ? "border-done bg-done" : c.status === "rendu" ? "border-wait" : isLate(c) ? "border-late" : "border-ink")}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold">{c.title}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-[15px] font-semibold">{c.title}</span>
+                          <UnreadBadge missionId={c.id} />
+                        </span>
                         <span className="block truncate text-[13px] text-muted">
                           {who ? personName(who) : "Personne"}
                           {c.status === "valide"

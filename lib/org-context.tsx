@@ -31,6 +31,9 @@ type OrgData = {
   canReview: (m: any) => boolean;
   colorOf: (m: any) => string;
   reload: () => Promise<void>;
+  /** Messages non lus d'une tâche collaborative (pastilles). */
+  unreadOf: (missionId: string) => { unread: number; mentioned: boolean } | null;
+  refreshUnread: () => Promise<void>;
 };
 
 const Ctx = createContext<OrgData | null>(null);
@@ -48,6 +51,15 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
     missions: [] as any[],
     assignees: [] as any[],
   });
+
+  const [unread, setUnread] = useState<Record<string, { unread: number; mentioned: boolean }>>({});
+  const refreshUnread = useCallback(async () => {
+    const { data, error } = await supabase.rpc("my_unread_chats", { p_org: orgId });
+    if (error) return; // base pas encore à jour : pas de pastilles
+    const map: Record<string, { unread: number; mentioned: boolean }> = {};
+    for (const r of data ?? []) map[r.mission_id] = { unread: r.unread, mentioned: !!r.mentioned };
+    setUnread(map);
+  }, [orgId, supabase]);
 
   const reload = useCallback(async () => {
     const {
@@ -100,7 +112,8 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
 
   useEffect(() => {
     reload();
-  }, [reload]);
+    refreshUnread();
+  }, [reload, refreshUnread]);
 
   // Temps réel : les missions et leurs attributions se mettent à jour sans recharger.
   useEffect(() => {
@@ -109,15 +122,22 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
       clearTimeout(timer);
       timer = setTimeout(() => reload(), 250);
     };
+    let unreadTimer: any;
+    const unreadSoon = () => {
+      clearTimeout(unreadTimer);
+      unreadTimer = setTimeout(() => refreshUnread(), 400);
+    };
     const channel = supabase
       .channel(`org-${orgId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "missions", filter: `org_id=eq.${orgId}` }, soon)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "mission_messages", filter: `org_id=eq.${orgId}` }, unreadSoon)
       .subscribe();
     return () => {
       clearTimeout(timer);
+      clearTimeout(unreadTimer);
       supabase.removeChannel(channel);
     };
-  }, [orgId, reload, supabase]);
+  }, [orgId, reload, refreshUnread, supabase]);
 
   const value = useMemo<OrgData>(() => {
     const meId = state.me?.id;
@@ -175,8 +195,10 @@ export function OrgProvider({ orgId, children }: { orgId: string; children: Reac
         (isStaff || (!!m.parent_id && !!m.pole_id && respoPoles.includes(m.pole_id)) || (!m.parent_id && m.created_by === meId)),
       colorOf: (m) => m?.color || PALETTE[Math.abs(hashId(m?.id ?? "")) % PALETTE.length],
       reload,
+      unreadOf: (missionId) => unread[missionId] ?? null,
+      refreshUnread,
     };
-  }, [state, reload]);
+  }, [state, reload, unread, refreshUnread]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
